@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/BlackBox.Core/BlackBox.Core.csproj" />
+    <Project Path="src/BlackBox/BlackBox.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/BlackBox.Core.Tests/BlackBox.Core.Tests.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,30 @@
+<Application x:Class="BlackBox.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:BlackBox.ViewModels"
+             xmlns:views="clr-namespace:BlackBox.Views"
+             xmlns:t="clr-namespace:BlackBox.Themes"
+             ThemeMode="Dark"
+             ShutdownMode="OnMainWindowClose">
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="Themes/Controls.xaml" />
+                <ResourceDictionary Source="Themes/Board.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+
+            <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+            <t:InverseBoolToVisibilityConverter x:Key="InverseBoolToVisibility" />
+            <t:NotNullToVisibilityConverter x:Key="NotNullToVisibility" />
+            <t:ZeroToVisibilityConverter x:Key="ZeroToVisibility" />
+
+            <!-- Each page view model is shown by its view -->
+            <DataTemplate DataType="{x:Type vm:HomeViewModel}"><views:HomeView /></DataTemplate>
+            <DataTemplate DataType="{x:Type vm:GameViewModel}"><views:GameView /></DataTemplate>
+            <DataTemplate DataType="{x:Type vm:EditorViewModel}"><views:EditorView /></DataTemplate>
+            <DataTemplate DataType="{x:Type vm:LibraryViewModel}"><views:LibraryView /></DataTemplate>
+            <DataTemplate DataType="{x:Type vm:SettingsViewModel}"><views:SettingsView /></DataTemplate>
+            <DataTemplate DataType="{x:Type vm:LeaderboardsViewModel}"><views:LeaderboardsView /></DataTemplate>
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>

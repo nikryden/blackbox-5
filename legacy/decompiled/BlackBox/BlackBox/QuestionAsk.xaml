@@ -1,0 +1,23 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Window x:Class="BlackBox.QuestionAsk" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="QuestionAsk" Height="169" Width="420" WindowStyle="ToolWindow" ResizeMode="NoResize" xmlns:blackbox="clr-namespace:BlackBox;assembly=BlackBox">
+  <Grid>
+    <Button Name="btnOk" Content="Ok" Height="23" HorizontalAlignment="Left" Margin="230,95,0,0" VerticalAlignment="Top" Width="75">
+      <!--Unknown connection ID: 1-->
+    </Button>
+    <StackPanel Name="StackPanel1" Height="78" Margin="5,5,0,0" VerticalAlignment="Top">
+      <TextBlock Name="lblQuestionAsk" Text="" Margin="0,5" TextWrapping="Wrap">
+        <!--Unknown connection ID: 3-->
+      </TextBlock>
+      <TextBlock Name="lblError" Foreground="#FFFF0000" FontWeight="Bold" Text="" Margin="0,5" TextWrapping="Wrap">
+        <!--Unknown connection ID: 4-->
+      </TextBlock>
+      <TextBox Name="txtQouestionAnswer" Height="23">
+        <!--Unknown connection ID: 5-->
+      </TextBox>
+      <!--Unknown connection ID: 2-->
+    </StackPanel>
+    <Button Name="btnCancel" Content="Cancel" Height="23" HorizontalAlignment="Left" Margin="311,95,0,0" VerticalAlignment="Top" Width="75">
+      <!--Unknown connection ID: 6-->
+    </Button>
+  </Grid>
+</Window>

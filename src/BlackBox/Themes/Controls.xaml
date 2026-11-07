@@ -1,0 +1,271 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <SolidColorBrush x:Key="PageBrush" Color="#FF0D1117" />
+    <SolidColorBrush x:Key="CardBrush" Color="#FF151B24" />
+    <SolidColorBrush x:Key="CardBorderBrush" Color="#FF252D3A" />
+    <SolidColorBrush x:Key="PrimaryTextBrush" Color="#FFE6EAF0" />
+    <SolidColorBrush x:Key="SecondaryTextBrush" Color="#FF8B95A7" />
+    <SolidColorBrush x:Key="AccentButtonBrush" Color="#FF1FA597" />
+    <SolidColorBrush x:Key="AccentButtonHoverBrush" Color="#FF27BDAE" />
+    <SolidColorBrush x:Key="DangerTextBrush" Color="#FFFF7B7F" />
+    <SolidColorBrush x:Key="SuccessTextBrush" Color="#FF3DD68C" />
+    <SolidColorBrush x:Key="WarningTextBrush" Color="#FFF5B83D" />
+
+    <Style x:Key="Card" TargetType="Border">
+        <Setter Property="Background" Value="{StaticResource CardBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource CardBorderBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="12" />
+        <Setter Property="Padding" Value="20" />
+    </Style>
+
+    <Style x:Key="PageTitle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="28" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{StaticResource PrimaryTextBrush}" />
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+
+    <Style x:Key="SectionTitle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="16" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{StaticResource PrimaryTextBrush}" />
+        <Setter Property="Margin" Value="0,0,0,10" />
+    </Style>
+
+    <Style x:Key="Muted" TargetType="TextBlock">
+        <Setter Property="Foreground" Value="{StaticResource SecondaryTextBrush}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+
+    <Style x:Key="FieldLabel" TargetType="TextBlock">
+        <Setter Property="Foreground" Value="{StaticResource SecondaryTextBrush}" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Margin" Value="0,0,0,4" />
+    </Style>
+
+    <Style x:Key="StatValue" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="26" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{StaticResource PrimaryTextBrush}" />
+    </Style>
+
+    <!-- Buttons: a flat style and a filled accent style -->
+    <Style x:Key="FlatButton" TargetType="Button">
+        <Setter Property="Foreground" Value="{StaticResource PrimaryTextBrush}" />
+        <Setter Property="Background" Value="#FF1F2732" />
+        <Setter Property="BorderBrush" Value="#FF303A49" />
+        <Setter Property="Padding" Value="16,8" />
+        <Setter Property="MinHeight" Value="36" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="1" CornerRadius="8" Padding="{TemplateBinding Padding}">
+                        <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="#FF283242" />
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="#FF18202A" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Bd" Property="Opacity" Value="0.45" />
+                            <Setter Property="Cursor" Value="Arrow" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="AccentButton" TargetType="Button" BasedOn="{StaticResource FlatButton}">
+        <Setter Property="Foreground" Value="White" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Background" Value="{StaticResource AccentButtonBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource AccentButtonBrush}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="1" CornerRadius="8" Padding="{TemplateBinding Padding}">
+                        <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{StaticResource AccentButtonHoverBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Bd" Property="Opacity" Value="0.85" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Bd" Property="Opacity" Value="0.4" />
+                            <Setter Property="Cursor" Value="Arrow" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Library table -->
+    <Style TargetType="DataGrid" BasedOn="{StaticResource {x:Type DataGrid}}">
+        <Setter Property="Background" Value="{StaticResource CardBrush}" />
+        <Setter Property="RowBackground" Value="{StaticResource CardBrush}" />
+        <Setter Property="AlternatingRowBackground" Value="#FF18202A" />
+        <Setter Property="BorderBrush" Value="{StaticResource CardBorderBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Foreground" Value="{StaticResource PrimaryTextBrush}" />
+    </Style>
+
+    <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
+        <Setter Property="Background" Value="#FF1A212C" />
+        <Setter Property="Foreground" Value="{StaticResource SecondaryTextBrush}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Padding" Value="12,8" />
+        <Setter Property="BorderBrush" Value="{StaticResource CardBorderBrush}" />
+        <Setter Property="BorderThickness" Value="0,0,0,1" />
+    </Style>
+
+    <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+        <Setter Property="Cursor" Value="Hand" />
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Background" Value="#FF222B38" />
+            </Trigger>
+            <Trigger Property="IsSelected" Value="True">
+                <Setter Property="Background" Value="#FF17423D" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style TargetType="DataGridCell">
+        <Setter Property="Foreground" Value="{StaticResource PrimaryTextBrush}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="DataGridCell">
+                    <Border Background="Transparent" Padding="12,0">
+                        <ContentPresenter VerticalAlignment="Center" />
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <Trigger Property="IsSelected" Value="True">
+                <Setter Property="Foreground" Value="White" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style x:Key="LinkButton" TargetType="Button" BasedOn="{StaticResource FlatButton}">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="Foreground" Value="{StaticResource SecondaryTextBrush}" />
+        <Setter Property="Padding" Value="10,6" />
+    </Style>
+
+    <!-- Segmented switch made of RadioButtons (e.g. sort leaderboard by Points / Time). -->
+    <Style x:Key="SegmentButton" TargetType="RadioButton">
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Foreground" Value="{StaticResource SecondaryTextBrush}" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RadioButton">
+                    <Border x:Name="Bd" Background="Transparent" CornerRadius="5" Padding="10,3">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="#FF1F2732" />
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="#FF2A3443" />
+                            <Setter Property="Foreground" Value="{StaticResource PrimaryTextBrush}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- The Points / Time switch for a leaderboard. DataContext needs LeaderboardByPoints / LeaderboardByTime. -->
+    <ControlTemplate x:Key="LeaderboardSortSwitch" TargetType="ContentControl">
+        <Border Background="#FF151B24" BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="2">
+            <StackPanel Orientation="Horizontal">
+                <RadioButton Content="Points" Style="{StaticResource SegmentButton}" IsChecked="{Binding LeaderboardByPoints}"
+                             ToolTip="Lowest score first" AutomationProperties.Name="Sort by points" />
+                <RadioButton Content="Time" Style="{StaticResource SegmentButton}" IsChecked="{Binding LeaderboardByTime}"
+                             ToolTip="Fastest solve first" AutomationProperties.Name="Sort by time" />
+            </StackPanel>
+        </Border>
+    </ControlTemplate>
+
+    <!-- One leaderboard line (LeaderRow): rank badge, player, score, time. Gold/silver/bronze for the top three. -->
+    <DataTemplate x:Key="LeaderRowTemplate">
+        <Border x:Name="Row" CornerRadius="6" Padding="6,4" Margin="0,1" Background="Transparent"
+                ToolTip="{Binding PlayedText}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="30" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="56" />
+                </Grid.ColumnDefinitions>
+                <Border x:Name="Badge" Width="22" Height="22" CornerRadius="11" Background="#FF252D3A" HorizontalAlignment="Left">
+                    <TextBlock x:Name="RankText" Text="{Binding Rank}" FontSize="11" FontWeight="SemiBold"
+                               HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{StaticResource PrimaryTextBrush}" />
+                </Border>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock x:Name="Name" Text="{Binding Player}" TextTrimming="CharacterEllipsis" />
+                    <Border x:Name="NewTag" Visibility="Collapsed" Background="#FF16302C" BorderBrush="#FF1FA597" BorderThickness="1"
+                            CornerRadius="4" Padding="5,0" Margin="8,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="new" FontSize="11" />
+                    </Border>
+                </StackPanel>
+                <TextBlock x:Name="ScoreText" Grid.Column="2" FontWeight="SemiBold" VerticalAlignment="Center"
+                           Foreground="{StaticResource PrimaryTextBrush}">
+                    <Run Text="{Binding Score, Mode=OneWay}" /><Run Text=" pts" />
+                </TextBlock>
+                <TextBlock x:Name="TimeText" Grid.Column="3" Text="{Binding Time}" TextAlignment="Right" VerticalAlignment="Center"
+                           Foreground="{StaticResource SecondaryTextBrush}" />
+            </Grid>
+        </Border>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding ByTime}" Value="True">
+                <Setter TargetName="ScoreText" Property="FontWeight" Value="Normal" />
+                <Setter TargetName="ScoreText" Property="Foreground" Value="{StaticResource SecondaryTextBrush}" />
+                <Setter TargetName="TimeText" Property="FontWeight" Value="SemiBold" />
+                <Setter TargetName="TimeText" Property="Foreground" Value="{StaticResource PrimaryTextBrush}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Rank}" Value="1">
+                <Setter TargetName="Badge" Property="Background" Value="#FFE0B23A" />
+                <Setter TargetName="RankText" Property="Foreground" Value="#FF201600" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Rank}" Value="2">
+                <Setter TargetName="Badge" Property="Background" Value="#FFAEB7C4" />
+                <Setter TargetName="RankText" Property="Foreground" Value="#FF151B24" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Rank}" Value="3">
+                <Setter TargetName="Badge" Property="Background" Value="#FFC07A45" />
+                <Setter TargetName="RankText" Property="Foreground" Value="#FF201000" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding IsCurrentPlayer}" Value="True">
+                <Setter TargetName="Name" Property="FontWeight" Value="SemiBold" />
+                <Setter TargetName="Name" Property="Foreground" Value="{StaticResource SuccessTextBrush}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding IsLatest}" Value="True">
+                <Setter TargetName="NewTag" Property="Visibility" Value="Visible" />
+                <Setter TargetName="Row" Property="Background" Value="#FF12241F" />
+            </DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+
+</ResourceDictionary>

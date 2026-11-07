@@ -1,0 +1,184 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:vm="clr-namespace:BlackBox.ViewModels"
+                    xmlns:core="clr-namespace:BlackBox.Core;assembly=BlackBox.Core"
+                    xmlns:t="clr-namespace:BlackBox.Themes">
+
+    <t:DetourBrushConverter x:Key="DetourBrush" />
+
+    <!-- Palette -->
+    <Color x:Key="BoxColor">#FF07090D</Color>
+    <SolidColorBrush x:Key="BoxBrush" Color="{StaticResource BoxColor}" />
+    <SolidColorBrush x:Key="BoxBorderBrush" Color="#FF2A3140" />
+    <SolidColorBrush x:Key="CellBrush" Color="#FF121721" />
+    <SolidColorBrush x:Key="CellHoverBrush" Color="#FF1D2533" />
+    <SolidColorBrush x:Key="CellStrokeBrush" Color="#FF1F2735" />
+    <SolidColorBrush x:Key="PortBrush" Color="#FF1A202B" />
+    <SolidColorBrush x:Key="PortStrokeBrush" Color="#FF3A4456" />
+    <SolidColorBrush x:Key="PortTextBrush" Color="#FF9AA6B8" />
+    <SolidColorBrush x:Key="AccentBrush" Color="#FF2EC4B6" />
+    <SolidColorBrush x:Key="HitBrush" Color="#FFE5484D" />
+    <SolidColorBrush x:Key="ReflectionBrush" Color="#FFF5B83D" />
+    <SolidColorBrush x:Key="CorrectBrush" Color="#FF3DD68C" />
+    <SolidColorBrush x:Key="WrongBrush" Color="#FFE5484D" />
+    <SolidColorBrush x:Key="MissedBrush" Color="#FFF5B83D" />
+    <SolidColorBrush x:Key="MutedTextBrush" Color="#FF8B95A7" />
+
+    <RadialGradientBrush x:Key="AtomBrush" GradientOrigin="0.35,0.3" Center="0.4,0.35" RadiusX="0.7" RadiusY="0.7">
+        <GradientStop Color="#FFB8FFF6" Offset="0" />
+        <GradientStop Color="#FF2EC4B6" Offset="0.45" />
+        <GradientStop Color="#FF0B5F5A" Offset="1" />
+    </RadialGradientBrush>
+    <RadialGradientBrush x:Key="CorrectAtomBrush" GradientOrigin="0.35,0.3" Center="0.4,0.35" RadiusX="0.7" RadiusY="0.7">
+        <GradientStop Color="#FFD3FFE6" Offset="0" />
+        <GradientStop Color="#FF3DD68C" Offset="0.45" />
+        <GradientStop Color="#FF146B41" Offset="1" />
+    </RadialGradientBrush>
+    <RadialGradientBrush x:Key="MissedAtomBrush" GradientOrigin="0.35,0.3" Center="0.4,0.35" RadiusX="0.7" RadiusY="0.7">
+        <GradientStop Color="#FFFFF0CC" Offset="0" />
+        <GradientStop Color="#FFF5B83D" Offset="0.45" />
+        <GradientStop Color="#FF7A5512" Offset="1" />
+    </RadialGradientBrush>
+
+    <!-- Detour colours, indexed by detour number -->
+    <x:Array x:Key="DetourPalette" Type="SolidColorBrush">
+        <SolidColorBrush Color="#FF4C8DFF" />
+        <SolidColorBrush Color="#FFB37FEB" />
+        <SolidColorBrush Color="#FF2EC4B6" />
+        <SolidColorBrush Color="#FFFF8A3D" />
+        <SolidColorBrush Color="#FFE86BB8" />
+        <SolidColorBrush Color="#FF8BD346" />
+        <SolidColorBrush Color="#FF5CC8F0" />
+        <SolidColorBrush Color="#FFD9C34A" />
+        <SolidColorBrush Color="#FF9E8CFF" />
+        <SolidColorBrush Color="#FFF0716B" />
+    </x:Array>
+
+    <!-- Cell inside the box -->
+    <DataTemplate DataType="{x:Type vm:CellItem}">
+        <Button Command="{Binding ClickCommand}" ToolTip="{Binding ToolTip}" Focusable="False" Cursor="Hand"
+                HorizontalAlignment="Stretch" VerticalAlignment="Stretch" MinWidth="0" MinHeight="0" Padding="0"
+                AutomationProperties.Name="{Binding AutomationName}">
+            <Button.Template>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Bg" Margin="2" CornerRadius="6" Background="{StaticResource CellBrush}"
+                            BorderBrush="{StaticResource CellStrokeBrush}" BorderThickness="1">
+                        <Grid>
+                            <Ellipse x:Name="Atom" Margin="7" Fill="{StaticResource AtomBrush}" Visibility="Collapsed" />
+                            <Ellipse x:Name="Ring" Margin="7" Stroke="{StaticResource MissedBrush}" StrokeThickness="3"
+                                     StrokeDashArray="2 1.5" Visibility="Collapsed" />
+                            <Path x:Name="Cross" Margin="15" Stretch="Uniform" Stroke="{StaticResource WrongBrush}"
+                                  StrokeThickness="4" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                  Data="M0,0 L10,10 M10,0 L0,10" Visibility="Collapsed" />
+                        </Grid>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bg" Property="Background" Value="{StaticResource CellHoverBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Bg" Property="Background" Value="{StaticResource CellBrush}" />
+                            <Setter Property="Cursor" Value="Arrow" />
+                        </Trigger>
+                        <DataTrigger Binding="{Binding State}" Value="{x:Static vm:CellState.Guess}">
+                            <Setter TargetName="Atom" Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding State}" Value="{x:Static vm:CellState.Atom}">
+                            <Setter TargetName="Atom" Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding State}" Value="{x:Static vm:CellState.Correct}">
+                            <Setter TargetName="Atom" Property="Visibility" Value="Visible" />
+                            <Setter TargetName="Atom" Property="Fill" Value="{StaticResource CorrectAtomBrush}" />
+                            <Setter TargetName="Bg" Property="BorderBrush" Value="{StaticResource CorrectBrush}" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding State}" Value="{x:Static vm:CellState.Wrong}">
+                            <Setter TargetName="Cross" Property="Visibility" Value="Visible" />
+                            <Setter TargetName="Bg" Property="BorderBrush" Value="{StaticResource WrongBrush}" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding State}" Value="{x:Static vm:CellState.Missed}">
+                            <Setter TargetName="Atom" Property="Visibility" Value="Visible" />
+                            <Setter TargetName="Atom" Property="Fill" Value="{StaticResource MissedAtomBrush}" />
+                            <Setter TargetName="Atom" Property="Opacity" Value="0.85" />
+                            <Setter TargetName="Ring" Property="Visibility" Value="Visible" />
+                            <Setter TargetName="Ring" Property="Margin" Value="3" />
+                        </DataTrigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Button.Template>
+        </Button>
+    </DataTemplate>
+
+    <!-- Numbered port on the rim -->
+    <DataTemplate DataType="{x:Type vm:PortItem}">
+        <Button Command="{Binding FireCommand}" ToolTip="{Binding ToolTip}" Focusable="False" Cursor="Hand"
+                HorizontalAlignment="Stretch" VerticalAlignment="Stretch" MinWidth="0" MinHeight="0" Padding="0"
+                AutomationProperties.Name="{Binding AutomationName}"
+                ToolTipService.ShowOnDisabled="True">
+            <Button.Template>
+                <ControlTemplate TargetType="Button">
+                    <Grid>
+                        <Ellipse x:Name="Disc" Margin="6" Fill="{StaticResource PortBrush}"
+                                 Stroke="{StaticResource PortStrokeBrush}" StrokeThickness="1.5" />
+                        <TextBlock x:Name="Label" Text="{Binding Label}" FontSize="15" FontWeight="SemiBold"
+                                   Foreground="{StaticResource PortTextBrush}"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Disc" Property="Stroke" Value="{StaticResource AccentBrush}" />
+                            <Setter TargetName="Label" Property="Foreground" Value="White" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Cursor" Value="Arrow" />
+                            <Setter TargetName="Disc" Property="Stroke" Value="{StaticResource PortStrokeBrush}" />
+                            <Setter TargetName="Label" Property="Foreground" Value="{StaticResource PortTextBrush}" />
+                        </Trigger>
+                        <DataTrigger Binding="{Binding Kind}" Value="{x:Static core:MarkerKind.Hit}">
+                            <Setter TargetName="Disc" Property="Fill" Value="{StaticResource HitBrush}" />
+                            <Setter TargetName="Disc" Property="Stroke" Value="{StaticResource HitBrush}" />
+                            <Setter TargetName="Label" Property="Foreground" Value="White" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding Kind}" Value="{x:Static core:MarkerKind.Reflection}">
+                            <Setter TargetName="Disc" Property="Fill" Value="{StaticResource ReflectionBrush}" />
+                            <Setter TargetName="Disc" Property="Stroke" Value="{StaticResource ReflectionBrush}" />
+                            <Setter TargetName="Label" Property="Foreground" Value="#FF201600" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding Kind}" Value="{x:Static core:MarkerKind.Detour}">
+                            <Setter TargetName="Disc" Property="Fill" Value="{Binding DetourNumber, Converter={StaticResource DetourBrush}}" />
+                            <Setter TargetName="Disc" Property="Stroke" Value="{Binding DetourNumber, Converter={StaticResource DetourBrush}}" />
+                            <Setter TargetName="Label" Property="Foreground" Value="White" />
+                        </DataTrigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Button.Template>
+        </Button>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:CornerItem}">
+        <Border />
+    </DataTemplate>
+
+    <!-- The whole board: 10x10 grid of corners, ports and cells -->
+    <DataTemplate DataType="{x:Type vm:BoardModel}">
+        <Viewbox Stretch="Uniform">
+            <Border Background="{StaticResource BoxBrush}" BorderBrush="{StaticResource BoxBorderBrush}"
+                    BorderThickness="1" CornerRadius="18" Padding="10">
+                <ItemsControl ItemsSource="{Binding Items}" Width="560" Height="560">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <UniformGrid Rows="10" Columns="10" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                </ItemsControl>
+            </Border>
+        </Viewbox>
+    </DataTemplate>
+
+    <!-- Small legend entry: coloured dot + text -->
+    <Style x:Key="LegendText" TargetType="TextBlock">
+        <Setter Property="Foreground" Value="{StaticResource MutedTextBrush}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Margin" Value="8,0,0,0" />
+    </Style>
+
+</ResourceDictionary>

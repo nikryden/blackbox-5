@@ -1,0 +1,101 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>BlackBox</AssemblyName>
+    <GenerateAssemblyInfo>False</GenerateAssemblyInfo>
+    <OutputType>WinExe</OutputType>
+    <UseWPF>True</UseWPF>
+    <TargetFramework>net40</TargetFramework>
+    <PlatformTarget>x86</PlatformTarget>
+  </PropertyGroup>
+  <PropertyGroup>
+    <LangVersion>14.0</LangVersion>
+    <AllowUnsafeBlocks>True</AllowUnsafeBlocks>
+    <CheckForOverflowUnderflow>False</CheckForOverflowUnderflow>
+  </PropertyGroup>
+  <PropertyGroup>
+    <ApplicationIcon>app.ico</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <Page Remove="BlackBox\MainWindow.xaml" />
+    <Page Remove="BlackBox\QuestionAsk.xaml" />
+    <Page Remove="BlackBox\Scoore.xaml" />
+    <Page Include="BlackBox\MainWindow.xaml" Generator="MSBuild:Compile" SubType="Designer" LogicalName="forms/mainwindow.xaml" />
+    <Page Include="BlackBox\QuestionAsk.xaml" Generator="MSBuild:Compile" SubType="Designer" LogicalName="forms/questionask.xaml" />
+    <Page Include="BlackBox\Scoore.xaml" Generator="MSBuild:Compile" SubType="Designer" LogicalName="forms/scoore.xaml" />
+    <Resource Remove="images\back.png" />
+    <Resource Remove="images\ball.png" />
+    <Resource Remove="images\ball2.png" />
+    <Resource Remove="images\black.png" />
+    <Resource Remove="images\blackbox.ico" />
+    <Resource Remove="images\close-32.png" />
+    <Resource Remove="images\close1.png" />
+    <Resource Remove="images\close_24.png" />
+    <Resource Remove="images\close_box_red.png" />
+    <Resource Remove="images\close_win7_disabled.ico" />
+    <Resource Remove="images\deflection0.png" />
+    <Resource Remove="images\deflection1.png" />
+    <Resource Remove="images\deflection10.png" />
+    <Resource Remove="images\deflection11.png" />
+    <Resource Remove="images\deflection12.png" />
+    <Resource Remove="images\deflection13.png" />
+    <Resource Remove="images\deflection14.png" />
+    <Resource Remove="images\deflection15.png" />
+    <Resource Remove="images\deflection16.png" />
+    <Resource Remove="images\deflection2.png" />
+    <Resource Remove="images\deflection3.png" />
+    <Resource Remove="images\deflection4.png" />
+    <Resource Remove="images\deflection5.png" />
+    <Resource Remove="images\deflection6.png" />
+    <Resource Remove="images\deflection7.png" />
+    <Resource Remove="images\deflection8.png" />
+    <Resource Remove="images\deflection9.png" />
+    <Resource Remove="images\hit.png" />
+    <Resource Remove="images\maximize-32.png" />
+    <Resource Remove="images\minimized-32.png" />
+    <Resource Remove="images\minimize_box_blue.png" />
+    <Resource Remove="images\normalize-32.png" />
+    <Resource Remove="images\reflection.png" />
+    <Resource Include="images\back.png" LogicalName="images/back.png" />
+    <Resource Include="images\ball.png" LogicalName="images/ball.png" />
+    <Resource Include="images\ball2.png" LogicalName="images/ball2.png" />
+    <Resource Include="images\black.png" LogicalName="images/black.png" />
+    <Resource Include="images\blackbox.ico" LogicalName="images/blackbox.ico" />
+    <Resource Include="images\close-32.png" LogicalName="images/close-32.png" />
+    <Resource Include="images\close1.png" LogicalName="images/close1.png" />
+    <Resource Include="images\close_24.png" LogicalName="images/close_24.png" />
+    <Resource Include="images\close_box_red.png" LogicalName="images/close_box_red.png" />
+    <Resource Include="images\close_win7_disabled.ico" LogicalName="images/close_win7_disabled.ico" />
+    <Resource Include="images\deflection0.png" LogicalName="images/deflection0.png" />
+    <Resource Include="images\deflection1.png" LogicalName="images/deflection1.png" />
+    <Resource Include="images\deflection10.png" LogicalName="images/deflection10.png" />
+    <Resource Include="images\deflection11.png" LogicalName="images/deflection11.png" />
+    <Resource Include="images\deflection12.png" LogicalName="images/deflection12.png" />
+    <Resource Include="images\deflection13.png" LogicalName="images/deflection13.png" />
+    <Resource Include="images\deflection14.png" LogicalName="images/deflection14.png" />
+    <Resource Include="images\deflection15.png" LogicalName="images/deflection15.png" />
+    <Resource Include="images\deflection16.png" LogicalName="images/deflection16.png" />
+    <Resource Include="images\deflection2.png" LogicalName="images/deflection2.png" />
+    <Resource Include="images\deflection3.png" LogicalName="images/deflection3.png" />
+    <Resource Include="images\deflection4.png" LogicalName="images/deflection4.png" />
+    <Resource Include="images\deflection5.png" LogicalName="images/deflection5.png" />
+    <Resource Include="images\deflection6.png" LogicalName="images/deflection6.png" />
+    <Resource Include="images\deflection7.png" LogicalName="images/deflection7.png" />
+    <Resource Include="images\deflection8.png" LogicalName="images/deflection8.png" />
+    <Resource Include="images\deflection9.png" LogicalName="images/deflection9.png" />
+    <Resource Include="images\hit.png" LogicalName="images/hit.png" />
+    <Resource Include="images\maximize-32.png" LogicalName="images/maximize-32.png" />
+    <Resource Include="images\minimized-32.png" LogicalName="images/minimized-32.png" />
+    <Resource Include="images\minimize_box_blue.png" LogicalName="images/minimize_box_blue.png" />
+    <Resource Include="images\normalize-32.png" LogicalName="images/normalize-32.png" />
+    <Resource Include="images\reflection.png" LogicalName="images/reflection.png" />
+  </ItemGroup>
+  <ItemGroup>
+    <Reference Include="Microsoft.VisualBasic" />
+    <Reference Include="System.Xml.Linq" />
+    <Reference Include="ObservableDictionary">
+      <HintPath>..\..\ObservableDictionary.dll</HintPath>
+    </Reference>
+    <Reference Include="System.Core" />
+    <Reference Include="System.Xml" />
+  </ItemGroup>
+</Project>
