@@ -40,9 +40,12 @@ export class OnlineService extends EventTarget {
             && String(game.author).toLowerCase() === this.user.username.toLowerCase();
     }
 
-    /** A play was finished: share it (and its game, if the server doesn't have it yet). */
+    /**
+     * A play was finished: share it (and its game, if the server doesn't have it yet).
+     * Like the app, random games stay in this browser unless the same game is already online.
+     */
     scoreFinished(game, play, rays, guesses) {
-        if (!this.isSignedIn) return;
+        if (!this.isSignedIn || (game.origin === GameOrigin.Random && !game.onServer)) return;
         this.#queueGame(game);
         this.#push({
             kind: 'score', code: game.code, scoreId: play.scoreId,
@@ -55,8 +58,19 @@ export class OnlineService extends EventTarget {
         this.flush();
     }
 
-    gameCreated(game) {
-        if (!this.isSignedIn) return;
+    /** A game made in the editor is shared, unless the same atoms are online already (then the player is told). */
+    async gameCreated(game) {
+        if (!this.isSignedIn || game.origin === GameOrigin.Random) return;
+        try {
+            const existing = await this.api.game(game.code);
+            game.onServer = true;
+            this.library.save();
+            this.notice(`This game already exists online as "${existing.name}"${existing.createdBy?.name ? ` by ${existing.createdBy.name}` : ''}. It was saved here but not uploaded.`);
+            this.#changed();
+            return;
+        } catch {
+            // Not online yet (404), or offline: queue it. The server never makes a second copy of the same atoms.
+        }
         this.#queueGame(game, true);
         this.flush();
     }

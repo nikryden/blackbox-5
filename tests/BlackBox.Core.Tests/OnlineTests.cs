@@ -162,7 +162,7 @@ public sealed class OnlineTests
                 session.Guesses.Select(g => g.ToString()).ToList(), 25_000, null, DateTimeOffset.UtcNow, result.Score),
         });
         var sync = await outbox.FlushAsync(api);
-        Assert.Equal(new SyncResult(1, 0, 0, null, null), sync);
+        Assert.Equal((1, 0, 0, (string?)null), (sync.Sent, sync.Refused, sync.Waiting, sync.Error));
 
         var board = await api.GetLeaderboardAsync(layout.Code, byTime: false);
         var entry = Assert.Single(board.Items);

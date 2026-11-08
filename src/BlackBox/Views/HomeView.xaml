@@ -82,6 +82,22 @@
                             <TextBlock Style="{StaticResource Muted}" FontSize="12" Text="Playing as" Margin="0,0,0,4" />
                             <ComboBox ItemsSource="{Binding Players}" SelectedItem="{Binding SelectedPlayer}"
                                       FontWeight="SemiBold" HorizontalAlignment="Stretch" AutomationProperties.Name="Player" />
+                            <StackPanel Orientation="Horizontal" Margin="0,6,0,0"
+                                        Visibility="{Binding AccountText, Converter={StaticResource NotNullToVisibility}}">
+                                <Ellipse Width="8" Height="8" Margin="0,0,6,0" VerticalAlignment="Center">
+                                    <Ellipse.Style>
+                                        <Style TargetType="Ellipse">
+                                            <Setter Property="Fill" Value="#FF3A4456" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsSignedIn}" Value="True">
+                                                    <Setter Property="Fill" Value="{StaticResource SuccessTextBrush}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Ellipse.Style>
+                                </Ellipse>
+                                <TextBlock Text="{Binding AccountText}" Style="{StaticResource Muted}" FontSize="12" />
+                            </StackPanel>
                         </StackPanel>
                     </DockPanel>
                 </Border>

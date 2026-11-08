@@ -11,9 +11,13 @@ public sealed class OutboxItem
 
     public OutboxKind Kind { get; set; }
 
+    /// <summary>The player online: an account's player, or (the old way) a player this app created.</summary>
     public Guid PlayerId { get; set; }
 
     public string PlayerName { get; set; } = "";
+
+    /// <summary>The signed-in user who made this change; sent with that user's device token. Null: the old way (no user).</summary>
+    public Guid? UserId { get; set; }
 
     public string Code { get; set; } = "";
 
@@ -37,8 +41,12 @@ public enum OutboxKind
     SavePlayer,
 }
 
-/// <summary>Result of sending the outbox.</summary>
-public sealed record SyncResult(int Sent, int Refused, int Waiting, string? AppStatus, string? Error);
+/// <summary>
+/// Result of sending the outbox. <paramref name="SignedOut"/>: users whose device token no longer works (sign them out).
+/// <paramref name="UserProblem"/>: why a user's changes are waiting (e.g. the account is paused), to tell the player.
+/// </summary>
+public sealed record SyncResult(int Sent, int Refused, int Waiting, string? AppStatus, string? Error,
+    IReadOnlyList<Guid>? SignedOut = null, string? UserProblem = null);
 
 /// <summary>
 /// The queue of changes for the online service, saved next to the library (online-outbox.json).
@@ -116,8 +124,12 @@ public sealed class OnlineOutbox
         }
     }
 
-    /// <summary>Sends everything that is waiting, in order. Stops at the first network problem (and keeps the rest).</summary>
-    public async Task<SyncResult> FlushAsync(ApiClient api, CancellationToken ct = default)
+    /// <summary>
+    /// Sends everything that is waiting, in order. Stops at the first network problem (and keeps the rest).
+    /// <paramref name="clientFor"/> gives the client for a signed-in user's changes (with their token), or null when that
+    /// user is not signed in here any more: their changes then wait.
+    /// </summary>
+    public async Task<SyncResult> FlushAsync(ApiClient api, Func<Guid, ApiClient?>? clientFor = null, CancellationToken ct = default)
     {
         if (!await _flushing.WaitAsync(0, ct).ConfigureAwait(false))
         {
@@ -128,39 +140,63 @@ public sealed class OnlineOutbox
             int sent = 0, refused = 0;
             var playersOnServer = new HashSet<Guid>();
             var gamesOnServer = new HashSet<string>();
-            while (true)
+            var waitingUsers = new HashSet<Guid>(); // users whose changes can't go now: keep them, in order
+            var signedOut = new List<Guid>();
+            string? userProblem = null;
+            SyncResult Result(string? appStatus = null, string? error = null) =>
+                new(sent, refused, Count, appStatus, error, signedOut, userProblem);
+
+            foreach (var item in Items)
             {
-                OutboxItem? item;
-                lock (_gate)
+                ApiClient? client = api;
+                if (item.UserId is { } user)
                 {
-                    item = _items.FirstOrDefault();
-                }
-                if (item is null)
-                {
-                    return new SyncResult(sent, refused, 0, null, null);
+                    client = waitingUsers.Contains(user) ? null : clientFor?.Invoke(user);
+                    if (client is null)
+                    {
+                        waitingUsers.Add(user);
+                        continue;
+                    }
                 }
                 try
                 {
-                    await SendAsync(api, item, playersOnServer, gamesOnServer, ct).ConfigureAwait(false);
+                    await SendAsync(client, item, playersOnServer, gamesOnServer, ct).ConfigureAwait(false);
                     sent++;
                 }
                 catch (ApiException e) when (e.AppStatus is not null)
                 {
-                    return new SyncResult(sent, refused, Count, e.AppStatus, e.Message);
+                    return Result(e.AppStatus, e.Message);
+                }
+                catch (ApiException e) when (item.UserId is { } outUser && e.AuthError == "token")
+                {
+                    signedOut.Add(outUser); // the token was signed out (on the web, new password, ...)
+                    waitingUsers.Add(outUser);
+                    continue;
+                }
+                catch (ApiException e) when (item.UserId is { } heldUser
+                                             && (e.UserStatus is "paused" || e.TwoFactor == "setup_required"))
+                {
+                    userProblem = e.Problem.Detail ?? e.Message; // can go later
+                    waitingUsers.Add(heldUser);
+                    continue;
                 }
                 catch (ApiException e) when (e.Status is HttpStatusCode.TooManyRequests || (int)e.Status >= 500 || e.Status == HttpStatusCode.Unauthorized)
                 {
-                    return new SyncResult(sent, refused, Count, null, e.Message); // try again later
+                    return Result(error: e.Message); // try again later
                 }
                 catch (ApiException e)
                 {
-                    // Refused for good (e.g. not the creator, impossible play): drop it.
+                    // Refused for good (e.g. not the creator, impossible play, banned account): drop it.
                     System.Diagnostics.Debug.WriteLine($"BlackBox online: {item.Kind} refused: {e.Message}");
+                    if (e.UserStatus is not null)
+                    {
+                        userProblem = e.Problem.Detail ?? e.Message;
+                    }
                     refused++;
                 }
                 catch (Exception e) when (e is HttpRequestException or TaskCanceledException or IOException)
                 {
-                    return new SyncResult(sent, refused, Count, null, "The server could not be reached.");
+                    return Result(error: "The server could not be reached.");
                 }
                 lock (_gate)
                 {
@@ -168,6 +204,7 @@ public sealed class OnlineOutbox
                     Save();
                 }
             }
+            return Result();
         }
         finally
         {
@@ -206,9 +243,10 @@ public sealed class OnlineOutbox
         }
     }
 
+    /// <summary>The old way only: an app creates its own players. An account's player exists already.</summary>
     private static async Task EnsurePlayer(ApiClient api, OutboxItem item, HashSet<Guid> players, CancellationToken ct)
     {
-        if (players.Add(item.PlayerId))
+        if (item.UserId is null && players.Add(item.PlayerId))
         {
             await api.SavePlayerAsync(item.PlayerId, item.PlayerName, ct).ConfigureAwait(false);
         }

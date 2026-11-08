@@ -91,8 +91,19 @@ public sealed partial class HomeViewModel : PageViewModel
             _main.Library.SelectPlayer(value);
             _main.SaveLibrary();
             OnPropertyChanged();
+            OnPropertyChanged(nameof(AccountText));
+            OnPropertyChanged(nameof(IsSignedIn));
         }
     }
+
+    /// <summary>Whether the current player shares online (signed in), shown under "Playing as" when online is on.</summary>
+    public string? AccountText => _main.Online is { IsEnabled: true, AccountsAvailable: true } online
+        ? online.AccountFor(SelectedPlayer) is { } account
+            ? $"Signed in as {account.Username}: scores are shared"
+            : "Not signed in: scores stay on this computer"
+        : null;
+
+    public bool IsSignedIn => _main.Online?.AccountFor(SelectedPlayer) is not null;
 
     [RelayCommand]
     private void AddPlayer()
@@ -107,6 +118,8 @@ public sealed partial class HomeViewModel : PageViewModel
         _main.SaveLibrary();
         OnPropertyChanged(nameof(Players));
         OnPropertyChanged(nameof(SelectedPlayer));
+        OnPropertyChanged(nameof(AccountText));
+        OnPropertyChanged(nameof(IsSignedIn));
     }
 
     [RelayCommand]

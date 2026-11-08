@@ -61,36 +61,78 @@
 
             <!-- Online scores and leaderboards -->
             <Border Style="{StaticResource Card}" Margin="0,16,0,0" Visibility="{Binding OnlineAvailable, Converter={StaticResource BoolToVisibility}}">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="32" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <StackPanel>
-                        <TextBlock Text="Online" Style="{StaticResource SectionTitle}" />
-                        <CheckBox Content="Share scores and games online" IsChecked="{Binding OnlineEnabled}" AutomationProperties.Name="Online" />
-                        <TextBlock Text="Server" Style="{StaticResource FieldLabel}" Margin="0,12,0,4" />
-                        <TextBox Text="{Binding ServerUrl, UpdateSourceTrigger=LostFocus}" IsEnabled="{Binding OnlineEnabled}"
-                                 AutomationProperties.Name="Server address" />
-                        <TextBlock Text="{Binding AppIdText}" Style="{StaticResource Muted}" FontSize="11" Margin="0,6,0,0" TextWrapping="Wrap" />
+                <StackPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="32" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="Online" Style="{StaticResource SectionTitle}" />
+                            <CheckBox Content="Share scores and games online" IsChecked="{Binding OnlineEnabled}" AutomationProperties.Name="Online" />
+                            <TextBlock Text="Server" Style="{StaticResource FieldLabel}" Margin="0,12,0,4" />
+                            <TextBox Text="{Binding ServerUrl, UpdateSourceTrigger=LostFocus}" IsEnabled="{Binding OnlineEnabled}"
+                                     AutomationProperties.Name="Server address" />
+                            <TextBlock Text="{Binding AppIdText}" Style="{StaticResource Muted}" FontSize="11" Margin="0,6,0,0" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" IsEnabled="{Binding OnlineEnabled}">
+                            <TextBlock Text="{Binding OnlineStatusTitle}" FontWeight="SemiBold" FontSize="15" Margin="0,30,0,4" />
+                            <TextBlock Text="{Binding OnlineStatusText}" Style="{StaticResource Muted}" TextWrapping="Wrap" />
+                            <WrapPanel Margin="0,12,0,0">
+                                <Button Content="Register this computer" Style="{StaticResource AccentButton}" Command="{Binding RegisterCommand}"
+                                        Margin="0,0,8,8" Padding="14,6"
+                                        Visibility="{Binding CanRegister, Converter={StaticResource BoolToVisibility}}" />
+                                <Button Content="Check status" Style="{StaticResource FlatButton}" Command="{Binding CheckStatusCommand}"
+                                        Margin="0,0,8,8" Padding="14,6"
+                                        Visibility="{Binding ShowApprovalControls, Converter={StaticResource BoolToVisibility}}" />
+                                <Button Content="Sync now" Style="{StaticResource FlatButton}" Command="{Binding SyncNowCommand}" Margin="0,0,8,8" Padding="14,6" />
+                                <Button Content="New key…" Style="{StaticResource LinkButton}" Command="{Binding NewKeyCommand}" Margin="0,0,0,8"
+                                        ToolTip="Only if the administrator chose &quot;Allow new key&quot;"
+                                        Visibility="{Binding ShowApprovalControls, Converter={StaticResource BoolToVisibility}}" />
+                            </WrapPanel>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- One account per local player -->
+                    <StackPanel Margin="0,16,0,0" Visibility="{Binding ShowAccounts, Converter={StaticResource BoolToVisibility}}">
+                        <DockPanel Margin="0,0,0,4">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <Button Content="Create account" Style="{StaticResource FlatButton}" Command="{Binding CreateAccountCommand}"
+                                        Padding="12,4" MinHeight="30" ToolTip="Opens the registration page in your browser" />
+                                <Button Content="Account settings" Style="{StaticResource LinkButton}" Command="{Binding OpenAccountPageCommand}"
+                                        Padding="10,4" MinHeight="30" Margin="6,0,0,0" ToolTip="Password, e-mail and two-factor authentication, on the web site" />
+                            </StackPanel>
+                            <TextBlock Text="Accounts" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        </DockPanel>
+                        <TextBlock Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,6"
+                                   Text="Each player can sign in with their own account (made on the web site). Only signed-in players share scores and games; you can always play without signing in." />
+                        <ItemsControl ItemsSource="{Binding Accounts}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="0,1,0,0" Padding="0,6">
+                                        <DockPanel>
+                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                                <Button Content="Sign in…" Style="{StaticResource AccentButton}" Command="{Binding SignInCommand}"
+                                                        Padding="12,2" MinHeight="28"
+                                                        Visibility="{Binding IsSignedOut, Converter={StaticResource BoolToVisibility}}"
+                                                        AutomationProperties.Name="{Binding Player, StringFormat=Sign in {0}}" />
+                                                <Button Content="Sign out" Style="{StaticResource FlatButton}" Command="{Binding SignOutCommand}"
+                                                        Padding="12,2" MinHeight="28"
+                                                        Visibility="{Binding IsSignedIn, Converter={StaticResource BoolToVisibility}}"
+                                                        AutomationProperties.Name="{Binding Player, StringFormat=Sign out {0}}" />
+                                            </StackPanel>
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Player}" FontWeight="SemiBold" />
+                                                <TextBlock Text="{Binding Status}" Style="{StaticResource Muted}" FontSize="12" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
                     </StackPanel>
-                    <StackPanel Grid.Column="2" IsEnabled="{Binding OnlineEnabled}">
-                        <TextBlock Text="{Binding OnlineStatusTitle}" FontWeight="SemiBold" FontSize="15" Margin="0,30,0,4" />
-                        <TextBlock Text="{Binding OnlineStatusText}" Style="{StaticResource Muted}" TextWrapping="Wrap" />
-                        <WrapPanel Margin="0,12,0,0">
-                            <Button Content="Register this computer" Style="{StaticResource AccentButton}" Command="{Binding RegisterCommand}"
-                                    Margin="0,0,8,8" Padding="14,6"
-                                    Visibility="{Binding CanRegister, Converter={StaticResource BoolToVisibility}}" />
-                            <Button Content="Check status" Style="{StaticResource FlatButton}" Command="{Binding CheckStatusCommand}"
-                                    Margin="0,0,8,8" Padding="14,6"
-                                    Visibility="{Binding CanRegister, Converter={StaticResource InverseBoolToVisibility}}" />
-                            <Button Content="Sync now" Style="{StaticResource FlatButton}" Command="{Binding SyncNowCommand}" Margin="0,0,8,8" Padding="14,6" />
-                            <Button Content="New key…" Style="{StaticResource LinkButton}" Command="{Binding NewKeyCommand}" Margin="0,0,0,8"
-                                    ToolTip="Only if the administrator chose &quot;Allow new key&quot;" />
-                        </WrapPanel>
-                    </StackPanel>
-                </Grid>
+                </StackPanel>
             </Border>
 
             <!-- Background music -->

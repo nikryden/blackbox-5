@@ -84,6 +84,26 @@ public sealed class OnlineSettings
 
     /// <summary>Last known registration status: "", "pending", "approved", "rejected" or "revoked".</summary>
     public string Status { get; set; } = "";
+
+    /// <summary>Local player name -> the account that player is signed in with. Players without one are not shared online.</summary>
+    public Dictionary<string, PlayerAccount> Accounts { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+}
+
+/// <summary>A local player's sign-in on the online service (one account per local player).</summary>
+public sealed class PlayerAccount
+{
+    public Guid UserId { get; set; }
+
+    /// <summary>The username on the server; scores show this name online.</summary>
+    public string Username { get; set; } = "";
+
+    /// <summary>The account's player on the server.</summary>
+    public Guid PlayerId { get; set; }
+
+    /// <summary>The device token, protected by the app (Windows DPAPI); never stored in plain text.</summary>
+    public string ProtectedToken { get; set; } = "";
+
+    public DateTimeOffset SignedInAt { get; set; }
 }
 
 public sealed class EffectSound
@@ -428,6 +448,14 @@ public sealed class GameLibrary
         return id;
     }
 
+    /// <summary>The account a local player is signed in with, or null (then their plays are not shared).</summary>
+    public PlayerAccount? AccountFor(string? player) =>
+        player is not null && Settings.Online.Accounts.TryGetValue(player, out var account) ? account : null;
+
+    /// <summary>The local player signed in as this user, or null.</summary>
+    public string? PlayerFor(Guid userId) =>
+        Settings.Online.Accounts.FirstOrDefault(a => a.Value.UserId == userId).Key;
+
     /// <summary>The name of the local player with this GUID, or null.</summary>
     public string? PlayerName(Guid id) =>
         Settings.PlayerIds.FirstOrDefault(p => p.Value == id && Settings.Players.Contains(p.Key, StringComparer.OrdinalIgnoreCase)).Key;
@@ -449,6 +477,10 @@ public sealed class GameLibrary
         Guid id = PlayerId(oldName); // the player keeps their online ID
         Settings.PlayerIds.Remove(oldName);
         Settings.PlayerIds[newName] = id;
+        if (Settings.Online.Accounts.Remove(oldName, out var account))
+        {
+            Settings.Online.Accounts[newName] = account; // still signed in
+        }
         if (Settings.PlayerName == oldName) Settings.PlayerName = newName;
         foreach (var game in _games)
         {
@@ -466,6 +498,7 @@ public sealed class GameLibrary
         if (Settings.Players.Count <= 1) throw new LibraryException("There must be at least one player.");
         if (!Settings.Players.Remove(name)) throw new LibraryException($"There is no player called \"{name}\".");
         Settings.PlayerIds.Remove(name);
+        Settings.Online.Accounts.Remove(name);
         if (Settings.PlayerName == name) Settings.PlayerName = Settings.Players[0];
     }
 
@@ -511,6 +544,16 @@ public sealed class GameLibrary
         Settings.Online.ServerUrl = server.Length == 0 || OnlineSettings.OldDefaultServers.Contains(server, StringComparer.OrdinalIgnoreCase)
             ? OnlineSettings.DefaultServer
             : server;
+        // Sign-ins (JSON loses the case-insensitive comparer) for players that still exist.
+        var accounts = new Dictionary<string, PlayerAccount>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (player, account) in Settings.Online.Accounts ?? new())
+        {
+            if (account is not null && clean.Contains(player, StringComparer.OrdinalIgnoreCase) && account.ProtectedToken.Length > 0)
+            {
+                accounts[player] = account;
+            }
+        }
+        Settings.Online.Accounts = accounts;
     }
 
     private SavedGame Add(string name, Layout layout, GameOrigin origin)

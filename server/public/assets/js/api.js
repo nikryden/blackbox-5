@@ -59,6 +59,7 @@ export class Api {
         return this.request('GET', `/sync?page=${page}&pageSize=${pageSize}${mine ? '&mine=1' : ''}`);
     }
 
+    game(code) { return this.request('GET', `/games/${encodeURIComponent(code)}`); }
     uploadGame(code, name, type) { return this.request('POST', '/games', { code, name, type }); }
     renameGame(code, name) { return this.request('PATCH', `/games/${encodeURIComponent(code)}`, { name }); }
     deleteGame(code) { return this.request('DELETE', `/games/${encodeURIComponent(code)}`); }
