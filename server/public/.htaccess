@@ -5,6 +5,8 @@ DirectoryIndex index.php
 <IfModule mod_rewrite.c>
     RewriteEngine On
     # When the whole server/ folder is the web folder (see ../.htaccess): send old /public/... addresses to /...
+    # Only GET/HEAD: a redirected POST arrives as a GET, so a form would silently do nothing.
+    RewriteCond %{REQUEST_METHOD} ^(GET|HEAD)$
     RewriteCond %{THE_REQUEST} \s/public(/[^\s?]*)?[\s?]
     RewriteRule ^(.*)$ /$1 [R=301,L]
     # Versioned addresses of styles and scripts (asset() in private/src/functions.php): /assets/v<n>/x is /assets/x.
