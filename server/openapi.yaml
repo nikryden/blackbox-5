@@ -1,0 +1,226 @@
+openapi: 3.1.0
+info:
+  title: BlackBox online API
+  version: "1.0"
+  description: |
+    Scores, leaderboards and shared games for the BlackBox app.
+
+    **Authentication.** Every app has an App ID (GUID) and an ECDSA P-256 key pair. Each request is signed:
+
+        BLACKBOX-V1\n{METHOD}\n{request URI as sent, e.g. /api/v1/games?page=2}\n{unix seconds}\n{nonce}\n{hex SHA-256 of the body}
+
+    signed with SHA-256 (DER signature, base64) and sent as headers `X-BB-App`, `X-BB-Timestamp`, `X-BB-Nonce`
+    (16-64 chars `[A-Za-z0-9_-]`, never reused) and `X-BB-Signature`. Timestamps must be within 5 minutes of
+    the server time (`GET /` returns it). A new app registers its public key with `POST /apps/register` (signed
+    with that key) and can use the rest of the API after an administrator approves it.
+
+    **Errors** use RFC 9457 problem details (`application/problem+json`); validation errors list the fields in `errors`.
+    Rejected apps get 403 with `errors.appStatus` = `pending`, `rejected` or `revoked`.
+servers:
+  - url: https://blackbox5.nrc-gbg.se/api/v1
+components:
+  securitySchemes:
+    signature:
+      type: apiKey
+      in: header
+      name: X-BB-Signature
+      description: See the description above (X-BB-App, X-BB-Timestamp and X-BB-Nonce are required too).
+  schemas:
+    Problem:
+      type: object
+      properties:
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        errors: { type: object, additionalProperties: { type: string } }
+    App:
+      type: object
+      properties:
+        appId: { type: string, format: uuid }
+        name: { type: string }
+        status: { type: string, enum: [pending, approved, rejected, revoked] }
+        keyFingerprint: { type: string, description: SHA-256 of the public key (hex) }
+        createdAt: { type: string, format: date-time }
+        decidedAt: { type: [string, "null"], format: date-time }
+    Player:
+      type: object
+      properties:
+        playerId: { type: string, format: uuid }
+        name: { type: string, maxLength: 40 }
+        createdAt: { type: string, format: date-time }
+    Game:
+      type: object
+      properties:
+        code: { type: string, description: 13-character game code }
+        displayCode: { type: string, example: K3M9-7TQ2-ZX4PA }
+        name: { type: string, maxLength: 60 }
+        type: { type: string, enum: [Random, Created] }
+        atoms: { type: integer }
+        createdBy: { type: [object, "null"], properties: { playerId: { type: string }, name: { type: string } } }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        plays: { type: integer }
+        solved: { type: integer }
+        bestScore: { type: [integer, "null"] }
+        bestTimeMs: { type: [integer, "null"] }
+    Score:
+      type: object
+      properties:
+        id: { type: integer }
+        scoreId: { type: string, format: uuid, description: the app's own id for this play }
+        rank: { type: integer, description: place on the leaderboard (leaderboards, and new solved scores) }
+        gameCode: { type: string }
+        playerId: { type: string, format: uuid }
+        playerName: { type: string }
+        outcome: { type: string, enum: [Solved, Failed, TimedOut, GaveUp] }
+        score: { type: integer, description: points, calculated by the server }
+        gameTimeMs: { type: integer }
+        timeLimitSeconds: { type: [integer, "null"] }
+        raysFired: { type: integer }
+        playedAt: { type: [string, "null"], format: date-time }
+        addedAt: { type: string, format: date-time }
+security:
+  - signature: []
+paths:
+  /:
+    get:
+      summary: Service info and server time (no signature needed)
+      security: []
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { service: { type: string }, apiVersion: { type: string }, serverTime: { type: integer } } } } } }
+  /apps/register:
+    post:
+      summary: Register this app's public key (signed with that key). Starts as pending.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [appId, publicKey, name]
+              properties:
+                appId: { type: string, format: uuid }
+                publicKey: { type: string, description: SubjectPublicKeyInfo, PEM or base64 DER (ECDSA P-256) }
+                name: { type: string, maxLength: 80 }
+                machine: { type: string, maxLength: 80 }
+                appVersion: { type: string, maxLength: 20 }
+      responses:
+        "201": { description: Registered (pending), content: { application/json: { schema: { $ref: "#/components/schemas/App" } } } }
+        "200": { description: Already registered with this key, content: { application/json: { schema: { $ref: "#/components/schemas/App" } } } }
+        "409": { description: The App ID is registered with another key }
+        "429": { description: Too many registrations from this IP }
+  /apps/me:
+    get:
+      summary: This app's registration status (also works while pending)
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/App" } } } }
+  /players:
+    get:
+      summary: This app's players
+      responses: { "200": { description: "{ items: Player[] }" } }
+    post:
+      summary: Create a player of this app (or rename it, if the ID exists)
+      requestBody:
+        content: { application/json: { schema: { type: object, required: [playerId, name], properties: { playerId: { type: string, format: uuid }, name: { type: string } } } } }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/Player" } } } }
+        "200": { description: Already existed (renamed if needed) }
+        "409": { description: The player ID belongs to another app }
+  /players/{playerId}:
+    patch:
+      summary: Rename one of this app's players
+      parameters: [{ name: playerId, in: path, required: true, schema: { type: string } }]
+      requestBody: { content: { application/json: { schema: { type: object, properties: { name: { type: string } } } } } }
+      responses: { "200": { description: OK }, "403": { description: Not a player of this app } }
+  /games:
+    get:
+      summary: Find games
+      parameters:
+        - { name: q, in: query, schema: { type: string }, description: name, code or creator }
+        - { name: type, in: query, schema: { type: string, enum: [Random, Created] } }
+        - { name: atoms, in: query, schema: { type: integer } }
+        - { name: createdBy, in: query, schema: { type: string, format: uuid } }
+        - { name: sort, in: query, schema: { type: string, enum: [new, popular, name, unplayed] } }
+        - { name: page, in: query, schema: { type: integer, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, default: 20, maximum: 100 } }
+      responses: { "200": { description: "{ items: Game[], page, pageSize, total }" } }
+    post:
+      summary: Upload a game. If the layout exists already, the existing game is returned unchanged.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, name, type, playerId]
+              properties:
+                code: { type: string }
+                name: { type: string, maxLength: 60 }
+                type: { type: string, enum: [Random, Created] }
+                playerId: { type: string, format: uuid, description: the creator (a player of this app) }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/Game" } } } }
+        "200": { description: Already on the server }
+  /games/{code}:
+    parameters: [{ name: code, in: path, required: true, schema: { type: string } }]
+    get:
+      summary: One game
+      responses: { "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Game" } } } }, "404": { description: Not found } }
+    patch:
+      summary: Rename. Only the player who created the game.
+      requestBody: { content: { application/json: { schema: { type: object, required: [playerId, name], properties: { playerId: { type: string }, name: { type: string } } } } } }
+      responses: { "200": { description: OK }, "403": { description: Not the creator } }
+    delete:
+      summary: Delete with all its scores. Only the player who created the game.
+      parameters: [{ name: playerId, in: query, required: true, schema: { type: string } }]
+      responses: { "204": { description: Deleted }, "403": { description: Not the creator } }
+  /games/{code}/scores:
+    post:
+      summary: Record a finished play. The server replays the rays and guesses and calculates the score.
+      parameters: [{ name: code, in: path, required: true, schema: { type: string } }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [scoreId, playerId, outcome, rays, guesses, gameTimeMs]
+              properties:
+                scoreId: { type: string, format: uuid, description: makes retries safe }
+                playerId: { type: string, format: uuid }
+                outcome: { type: string, enum: [Solved, Failed, TimedOut, GaveUp] }
+                rays: { type: array, items: { type: integer, minimum: 1, maximum: 32 }, description: ports in the order fired }
+                guesses: { type: array, items: { type: string, example: B2 } }
+                gameTimeMs: { type: integer }
+                timeLimitSeconds: { type: [integer, "null"] }
+                playedAt: { type: string, format: date-time }
+                score: { type: integer, description: optional; rejected if it differs from the server's calculation }
+      responses:
+        "201": { description: Recorded, content: { application/json: { schema: { $ref: "#/components/schemas/Score" } } } }
+        "200": { description: Already recorded (same scoreId) }
+        "404": { description: Upload the game first }
+        "422": { description: The play is impossible for this game, or the times don't add up }
+  /games/{code}/leaderboard:
+    get:
+      summary: Top solved plays of a game
+      parameters:
+        - { name: code, in: path, required: true, schema: { type: string } }
+        - { name: order, in: query, schema: { type: string, enum: [points, time], default: points } }
+        - { name: limit, in: query, schema: { type: integer, default: 10, maximum: 50 } }
+      responses: { "200": { description: "{ game: Game, order, items: Score[] }" } }
+  /scores/{id}:
+    delete:
+      summary: Delete a score. Only the player who made it.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+        - { name: playerId, in: query, required: true, schema: { type: string } }
+      responses: { "204": { description: Deleted }, "403": { description: Not your score } }
+  /sync:
+    get:
+      summary: All games with all their plays (oldest game first), for apps that keep a full local copy
+      parameters:
+        - { name: page, in: query, schema: { type: integer, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, default: 100, maximum: 200 } }
+      responses: { "200": { description: "{ items: (Game & { scores: Score[] })[], page, pageSize, total }" } }
+  /leaderboard/players:
+    get:
+      summary: Players ranked by games led (first by points), then games solved
+      parameters: [{ name: limit, in: query, schema: { type: integer, default: 50, maximum: 200 } }]
+      responses: { "200": { description: "{ items: [{ rank, playerId, playerName, firstPlaces, gamesSolved, plays }] }" } }
