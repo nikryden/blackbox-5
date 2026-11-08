@@ -1,0 +1,4 @@
+# The game sounds are not kept here twice: copy them from src/BlackBox/Sounds when deploying
+# (arrow-impact.mp3 and the musik folder). The dev stack mounts them. See DEPLOY.md.
+*
+!.gitignore

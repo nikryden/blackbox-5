@@ -427,14 +427,23 @@ function runApiTests(string $base): void
             'scoreId' => TestApp::guid(), 'playerId' => $pa, 'outcome' => 'Solved', 'rays' => $play['rays'],
             'guesses' => $play['guesses'], 'gameTimeMs' => 30000, 'timeLimitSeconds' => null,
         ])[0]);
-        [$status, $page] = (new Browser($base))->get('/');
+        // The web game is one page; its leaderboards read the public API (no sign-in).
+        foreach (['/', '/leaderboards', '/library', '/settings', '/editor', '/play/' . $play['code']] as $path) {
+            [$status, $page, $headers] = (new Browser($base))->get($path);
+            same(200, $status, $path);
+            check(str_contains($page, 'assets/js/app.js') && str_contains($page, 'id="bb-boot"'), "$path is the game");
+            check(!isset($headers['set-cookie']), "$path sets no cookie for guests");
+        }
+        check(preg_match('~"musicTracks":\[[^\]]*\.mp3~', $page) === 1, 'music found');
+        [$status, , $headers] = (new Browser($base))->get('/game/' . $play['code']);
+        same(301, $status, 'old game pages move');
+        check(str_ends_with($headers['location'], '/play/' . $play['code']), 'to the game');
+        [$status, $board] = $a->call('GET', "/games/{$play['code']}/leaderboard", null, ['unsigned' => true]);
         same(200, $status);
-        check(str_contains($page, 'Public &lt;b&gt;test&lt;/b&gt;'), 'names are escaped');
-        check(!str_contains($page, '<b>test</b>'), 'no HTML injection');
-        [$status, $page] = (new Browser($base))->get('/game/' . $play['code']);
+        same('Public <b>test</b>', $board['game']['name'], 'names are data in JSON (the page escapes them)');
+        [$status, $js, $headers] = (new Browser($base))->get('/assets/js/app.js');
         same(200, $status);
-        check(str_contains($page, 'Top 10 by time'), 'game page');
-        same(404, (new Browser($base))->get('/game/NOTACODE')[0]);
+        check(str_contains($headers['content-type'] ?? '', 'javascript'), 'JavaScript type for modules');
     });
 
     test('sync returns every game with all its plays, page by page', function () use ($a, $b, $play) {

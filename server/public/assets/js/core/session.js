@@ -1,0 +1,167 @@
+// Port of src/BlackBox.Core/GameSession.cs: one play-through of a layout. Lower scores are better:
+// hit or reflection costs 1, a detour costs 2 (two ports revealed), each atom not found costs 5.
+import { cellIndex, cellFromIndex, cellName, contains } from './board.js';
+import { MIN_ATOMS } from './layout.js';
+import { RayOutcome, trace } from './raytracer.js';
+
+export const GameOutcome = Object.freeze({ Solved: 'Solved', Failed: 'Failed', TimedOut: 'TimedOut', GaveUp: 'GaveUp' });
+export const MarkerKind = Object.freeze({ Hit: 'Hit', Reflection: 'Reflection', Detour: 'Detour' });
+
+export const HIT_COST = 1;
+export const REFLECTION_COST = 1;
+export const DETOUR_COST = 2;
+export const MISSED_ATOM_COST = 5;
+
+export class GameSession {
+    #markers = new Map();     // port number -> { port, kind, detourNumber }
+    #guesses = new Set();     // cell indexes
+    #firedPorts = [];
+    #finalDurationMs = null;
+    #detourCount = 0;
+    #start;
+    #now;
+
+    /**
+     * @param {import('./layout.js').Layout} layout
+     * @param {number|null} timeLimitMs
+     * @param {() => number} now milliseconds (performance.now by default; tests pass a fake clock)
+     */
+    constructor(layout, timeLimitMs = null, now = () => performance.now()) {
+        if (layout.count < MIN_ATOMS) throw new Error('A game needs at least one atom.');
+        if (timeLimitMs !== null && timeLimitMs <= 0) throw new RangeError('timeLimit');
+        this.layout = layout;
+        this.timeLimitMs = timeLimitMs;
+        this.#now = now;
+        this.#start = now();
+        this.rayScore = 0;
+        this.raysFired = 0;
+        this.result = null;
+    }
+
+    get markers() { return this.#markers; }
+    /** Cell indexes of the guesses. */
+    get guesses() { return this.#guesses; }
+    /** Ports in the order they were fired (the online service replays them to check the score). */
+    get firedPorts() { return this.#firedPorts; }
+    get isOver() { return this.result !== null; }
+
+    get elapsedMs() {
+        if (this.#finalDurationMs !== null) return this.#finalDurationMs;
+        const elapsed = this.#now() - this.#start;
+        return this.timeLimitMs !== null && elapsed > this.timeLimitMs ? this.timeLimitMs : elapsed;
+    }
+
+    get remainingMs() {
+        return this.timeLimitMs === null ? null : this.timeLimitMs - this.elapsedMs;
+    }
+
+    canFire(port) {
+        return !this.isOver && !this.#markers.has(port);
+    }
+
+    /** Fires a ray. Returns null if the game is over, time ran out, or the port was already used. */
+    fire(port) {
+        if (this.updateClock() || !this.canFire(port)) return null;
+        const ray = trace(this.layout, port);
+        this.raysFired++;
+        this.#firedPorts.push(port);
+        switch (ray.outcome) {
+            case RayOutcome.Hit:
+                this.#markers.set(port, { port, kind: MarkerKind.Hit, detourNumber: 0 });
+                this.rayScore += HIT_COST;
+                break;
+            case RayOutcome.Reflection:
+                this.#markers.set(port, { port, kind: MarkerKind.Reflection, detourNumber: 0 });
+                this.rayScore += REFLECTION_COST;
+                break;
+            default:
+                this.#detourCount++;
+                this.#markers.set(port, { port, kind: MarkerKind.Detour, detourNumber: this.#detourCount });
+                this.#markers.set(ray.exit, { port: ray.exit, kind: MarkerKind.Detour, detourNumber: this.#detourCount });
+                this.rayScore += DETOUR_COST;
+        }
+        return ray;
+    }
+
+    canGuess(c) {
+        return !this.isOver && contains(c) && (this.#guesses.has(cellIndex(c)) || this.#guesses.size < this.layout.count);
+    }
+
+    /** Places or removes a guess. At most as many guesses as there are atoms. */
+    toggleGuess(c) {
+        if (this.updateClock() || !this.canGuess(c)) return false;
+        const i = cellIndex(c);
+        if (!this.#guesses.delete(i)) this.#guesses.add(i);
+        return true;
+    }
+
+    get canCheck() {
+        return !this.isOver && this.#guesses.size === this.layout.count;
+    }
+
+    /** Ends the game and scores the guesses. */
+    check() {
+        if (this.updateClock()) return this.result;
+        if (!this.canCheck) throw new Error('Place one guess per atom before checking.');
+        return this.#end(null);
+    }
+
+    giveUp() {
+        return this.result ?? this.#end(GameOutcome.GaveUp);
+    }
+
+    /** Call regularly in timed games. Returns true if the game is over because time ran out. */
+    updateClock() {
+        if (this.result !== null) return this.result.outcome === GameOutcome.TimedOut;
+        if (this.timeLimitMs !== null && this.#now() - this.#start >= this.timeLimitMs) {
+            this.#end(GameOutcome.TimedOut);
+            return true;
+        }
+        return false;
+    }
+
+    /** Guesses as cell names ("B2"), for the online service. */
+    guessNames() {
+        return [...this.#guesses].map((i) => cellName(cellFromIndex(i)));
+    }
+
+    #end(forcedOutcome) {
+        this.#finalDurationMs = Math.round(this.elapsedMs);
+        const guesses = [...this.#guesses].map(cellFromIndex);
+        const correct = guesses.filter((c) => this.layout.contains(c));
+        const wrong = guesses.filter((c) => !this.layout.contains(c));
+        const missed = this.layout.atoms.filter((a) => !this.#guesses.has(cellIndex(a)));
+        const outcome = forcedOutcome ?? (missed.length === 0 ? GameOutcome.Solved : GameOutcome.Failed);
+        const score = this.rayScore + MISSED_ATOM_COST * missed.length;
+        this.result = {
+            outcome,
+            score,
+            durationMs: this.#finalDurationMs,
+            raysFired: this.raysFired,
+            correct: new Set(correct.map(cellIndex)),
+            wrong: new Set(wrong.map(cellIndex)),
+            missed: new Set(missed.map(cellIndex)),
+            isSolved: outcome === GameOutcome.Solved,
+        };
+        return this.result;
+    }
+}
+
+/** Traces every port for a layout, numbering detours in port order. Used by the editor preview. */
+export function traceAll(layout) {
+    const markers = new Map();
+    if (layout.count === 0) return markers;
+    let detour = 0;
+    for (let port = 1; port <= 32; port++) {
+        if (markers.has(port)) continue;
+        const ray = trace(layout, port);
+        if (ray.outcome === RayOutcome.Hit) markers.set(port, { port, kind: MarkerKind.Hit, detourNumber: 0 });
+        else if (ray.outcome === RayOutcome.Reflection) markers.set(port, { port, kind: MarkerKind.Reflection, detourNumber: 0 });
+        else {
+            detour++;
+            markers.set(port, { port, kind: MarkerKind.Detour, detourNumber: detour });
+            markers.set(ray.exit, { port: ray.exit, kind: MarkerKind.Detour, detourNumber: detour });
+        }
+    }
+    return markers;
+}

@@ -1,5 +1,5 @@
 <?php
-/** @var string $base @var string $content @var string $title */
+/** Error pages of the site (same look as the game). @var string $base @var string $content @var string $title */
 use function BlackBox\Server\e;
 ?><!doctype html>
 <html lang="en">
@@ -7,17 +7,13 @@ use function BlackBox\Server\e;
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><?= e($title ?? 'BlackBox') ?> · BlackBox</title>
-    <link rel="stylesheet" href="<?= e($base) ?>/assets/site.css">
+    <link rel="stylesheet" href="<?= e($base) ?>/assets/app.css">
     <link rel="icon" href="<?= e($base) ?>/assets/favicon.svg" type="image/svg+xml">
 </head>
 <body>
-<header class="topbar">
-    <a class="brand" href="<?= e($base) ?>/">BLACKBOX</a>
-    <span class="muted">Leaderboards</span>
-</header>
-<main class="page">
-    <?= $content ?>
+<main class="page narrow">
+    <h1 class="brand-title"><a class="text" href="<?= e($base) ?>/">BLACKBOX</a></h1>
+    <section class="card mt16"><?= $content ?></section>
 </main>
-<footer class="footer muted">BlackBox · scores are checked by the server</footer>
 </body>
 </html>

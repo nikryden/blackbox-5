@@ -21,6 +21,16 @@ docker run --rm -v "$SERVER:/srv" php:8.5-cli sh -c '
     [ $status -eq 0 ] && echo "Lint: all PHP files OK"
     exit $status'
 
+# The web game's JavaScript: every module must parse, and the core must match the C# fixtures.
+docker run --rm -v "$SERVER:/srv:ro" node:22-alpine sh -c '
+    status=0
+    for f in $(find /srv/public/assets/js -name "*.js"); do
+        cp "$f" /tmp/check.mjs && node --check /tmp/check.mjs 2>/tmp/err || { echo "Syntax error in $f"; cat /tmp/err; status=1; }
+    done
+    [ $status -eq 0 ] && echo "Syntax: all JavaScript modules OK"
+    node /srv/dev/test-js.mjs || status=1
+    exit $status'
+
 if [ "${1:-}" = "api" ]; then
     $COMPOSE up -d --build --wait
     # The tests run inside the web container so they reach the database and Mailpit by name.

@@ -1,0 +1,298 @@
+// Plays one game (GameViewModel / GameView.xaml). When the game ends, the play is recorded in the library
+// (random games are saved then) and, when signed in, sent to the online service.
+import { SoundEffect } from '../audio/catalog.js';
+import { cellIndex } from '../core/board.js';
+import { Layout } from '../core/layout.js';
+import { RayOutcome } from '../core/raytracer.js';
+import { GameOutcome, GameSession } from '../core/session.js';
+import { best, bestFor, topPlays } from '../library.js';
+import { createBoard } from '../board-view.js';
+import {
+    ATOM_COUNTS, TIME_OPTIONS, atomsText, button, confirm, copyText, dateTime, duration, field, fill, h, icon, leaderList, leaderRow,
+    minutesToMs, originText, prompt, select, sortSwitch, timeLimitText,
+} from '../ui.js';
+
+const LOW_TIME_MS = 30000;
+const TICK_FROM_SECONDS = 10;
+
+export function gamePage(app, layout, game, timeLimitMs) {
+    const { library, sounds, online } = app;
+    const settings = library.settings;
+    const session = new GameSession(layout, timeLimitMs);
+    const player = library.currentPlayer;
+    let latest = null;
+    let lastTickSecond = -1;
+    let finished = false;
+
+    const fallback = (name) => (name && name.trim() ? name : 'unknown');
+    function describeBests(g) {
+        if (!g) return null;
+        const mine = bestFor(g, player);
+        const record = best(g);
+        const mineText = mine ? `Your best: ${mine.score} points in ${duration(mine.durationMs)}` : null;
+        if (!record || record === mine || String(record.player).toLowerCase() === player.toLowerCase()) return mineText;
+        const recordText = `Record: ${record.score} points by ${fallback(record.player)}`;
+        return mineText ? `${mineText} · ${recordText}` : recordText;
+    }
+
+    // ----- board -----
+    const board = createBoard({ onFire: fire, onCell: toggleGuess });
+
+    // ----- side panel -----
+    const title = h('h1.page-title', game?.name ?? 'Random game');
+    const subtitle = game
+        ? `${atomsText(layout.count)} · ${originText(game.origin)} · ${timeLimitText(timeLimitMs)}`
+        : `${atomsText(layout.count)} · ${timeLimitText(timeLimitMs)}`;
+    const previousBest = describeBests(game);
+
+    const scoreValue = h('div.stat-value', '0');
+    const guessValue = h('div.stat-value', `0 / ${layout.count}`);
+    const clockValue = h('div.stat-value', '0:00');
+    const stats = h('section.card.stats3',
+        h('div', h('span.field-label', 'Points'), scoreValue),
+        h('div', h('span.field-label', 'Guesses'), guessValue),
+        h('div', h('span.field-label', timeLimitMs ? 'Time left' : 'Time'), clockValue));
+
+    const checkButton = button('Check answer', () => finish(session.check()), 'accent big block');
+    const playing = h('div.mt16',
+        h('p.muted', 'Click a number on the rim to fire a ray. Click cells to mark where you think the atoms are. When every atom is marked, check your answer.'),
+        checkButton,
+        button('Give up', async () => {
+            if (!session.isOver && await confirm('Give up', 'Give up and reveal the atoms?')) finish(session.giveUp());
+        }, 'block', { class: 'mt8' }));
+
+    const resultCard = h('section.card.mt16', { hidden: true });
+    const topCard = h('section.card.compact.mt16', { hidden: true });
+
+    // Sound and music toggles (top right, like the app).
+    const soundToggle = h('button.toggle', { type: 'button', title: 'Sound effects on/off', 'aria-label': 'Sound' });
+    const renderSound = () => fill(soundToggle, icon(settings.soundEnabled ? 'sound' : 'mute'), settings.soundEnabled ? 'Sound' : 'Muted');
+    soundToggle.addEventListener('click', () => { settings.soundEnabled = !settings.soundEnabled; renderSound(); app.save(); });
+    renderSound();
+    const musicToggle = h('button.toggle', { type: 'button', title: 'Background music on/off', 'aria-label': 'Music' }, icon('music'), 'Music');
+    const nextTrack = h('button.toggle', { type: 'button', title: 'Next track', 'aria-label': 'Next track', onclick: () => sounds.nextTrack() }, icon('next'));
+    const renderMusic = () => {
+        musicToggle.classList.toggle('off', !settings.musicEnabled);
+        nextTrack.disabled = !settings.musicEnabled;
+    };
+    musicToggle.addEventListener('click', () => { settings.musicEnabled = !settings.musicEnabled; sounds.updateMusic(); renderMusic(); app.save(); });
+    renderMusic();
+
+    const side = h('aside.side',
+        h('div.row.side-top',
+            h('a.btn.link.back-link.grow-left', { href: app.url('/'), 'data-link': '' }, '‹ Menu'),
+            sounds.musicTrackCount > 0 ? [musicToggle, nextTrack] : null,
+            soundToggle),
+        title,
+        h('p.muted.m2', subtitle),
+        h('p.muted.m2', icon('person'), ' ', h('span.strong.text', player)),
+        previousBest ? h('p.muted.m2', previousBest) : null,
+        stats, playing, resultCard, topCard);
+
+    const el = h('div.play-page', board.el, side);
+
+    // ----- play -----
+    function fire(port) {
+        const ray = session.fire(port);
+        if (!ray) {
+            tick();
+            return;
+        }
+        sounds.play(ray.outcome === RayOutcome.Hit ? SoundEffect.Hit : ray.outcome === RayOutcome.Reflection ? SoundEffect.Reflection : SoundEffect.Detour);
+        refresh();
+    }
+
+    function toggleGuess(c) {
+        if (session.toggleGuess(c)) {
+            sounds.play(session.guesses.has(cellIndex(c)) ? SoundEffect.PlaceAtom : SoundEffect.RemoveAtom);
+            refresh();
+        } else {
+            tick();
+        }
+    }
+
+    function refresh() {
+        board.showMarkers(session.markers);
+        const full = session.guesses.size >= layout.count;
+        for (let i = 0; i < 64; i++) {
+            const guessed = session.guesses.has(i);
+            board.setCell(i, guessed ? 'guess' : '', !session.isOver && (guessed || !full));
+        }
+        for (let port = 1; port <= 32; port++) board.setPortEnabled(port, session.canFire(port));
+        scoreValue.textContent = String(session.rayScore);
+        guessValue.textContent = `${session.guesses.size} / ${layout.count}`;
+        checkButton.disabled = !session.canCheck;
+        updateClock();
+    }
+
+    function tick() {
+        if (!finished && session.updateClock()) {
+            finish(session.result);
+            return;
+        }
+        updateClock();
+    }
+
+    function updateClock() {
+        const remaining = session.remainingMs;
+        if (remaining !== null) {
+            const seconds = Math.ceil(Math.max(0, remaining) / 1000);
+            clockValue.textContent = duration(seconds * 1000);
+            clockValue.classList.toggle('danger-text', !finished && remaining <= LOW_TIME_MS);
+            if (!finished && seconds <= TICK_FROM_SECONDS && seconds > 0 && seconds !== lastTickSecond) {
+                lastTickSecond = seconds;
+                sounds.play(SoundEffect.Tick);
+            }
+        } else {
+            clockValue.textContent = duration(Math.floor(session.elapsedMs / 1000) * 1000);
+        }
+    }
+
+    const timer = setInterval(tick, 200);
+
+    // ----- the end -----
+    function finish(result) {
+        if (finished) return;
+        finished = true;
+        clearInterval(timer);
+        if (result.outcome === GameOutcome.Solved) sounds.play(SoundEffect.Solved);
+        else if (result.outcome === GameOutcome.Failed) sounds.play(SoundEffect.Failed);
+        else if (result.outcome === GameOutcome.TimedOut) sounds.play(SoundEffect.TimeUp);
+
+        // Reveal the board.
+        for (let i = 0; i < 64; i++) {
+            const state = result.correct.has(i) ? 'correct' : result.wrong.has(i) ? 'wrong' : result.missed.has(i) ? 'missed' : '';
+            board.setCell(i, state, false);
+        }
+        board.setAllPortsEnabled(false);
+
+        // Save: random games join the library when finished; every play is recorded.
+        game ??= library.getOrAddRandom(layout);
+        const recordBefore = best(game);
+        const mineBefore = bestFor(game, player);
+        const play = library.recordPlay(game, {
+            playedAt: new Date().toISOString(), player, outcome: result.outcome, score: result.score,
+            durationMs: result.durationMs, timeLimitMs, raysFired: result.raysFired,
+        });
+        app.save();
+        online.scoreFinished(game, play, session.firedPorts, session.guessNames());
+        latest = play;
+
+        const beats = (before) => result.isSolved && (!before || result.score < before.score || (result.score === before.score && result.durationMs < before.durationMs));
+        const newRecord = beats(recordBefore);
+        const newPersonalBest = beats(mineBefore);
+        const missed = result.missed.size;
+        const resultTitle = { Solved: 'Solved!', Failed: missed === 1 ? '1 atom missed' : `${missed} atoms missed`, TimedOut: "Time's up" }[result.outcome] ?? 'Game over';
+        const message = {
+            Solved: `You found all ${atomsText(layout.count)} using ${result.raysFired} ${result.raysFired === 1 ? 'ray' : 'rays'}.`,
+            Failed: 'Green atoms were found. Red crosses were wrong guesses, amber atoms were missed.',
+            TimedOut: 'The time limit ran out. The atoms are revealed on the board.',
+        }[result.outcome] ?? 'The atoms are revealed on the board.';
+        const bestText = newRecord
+            ? (recordBefore ? 'New record for this game!' : 'First solve of this game!')
+            : newPersonalBest
+                ? (mineBefore ? `New personal best! Record: ${recordBefore.score} points by ${fallback(recordBefore.player)}`
+                    : `Your first solve, ${player}! Record: ${recordBefore.score} points by ${fallback(recordBefore.player)}`)
+                : describeBests(game);
+
+        title.textContent = game.name;
+        playing.hidden = true;
+        const savedAs = h('p', `Saved in your library as "${game.name}"`);
+        let newAtoms = Math.min(8, Math.max(3, layout.count));
+        let newMinutes = TIME_OPTIONS.find((o) => minutesToMs(o.value) === timeLimitMs)?.value ?? settings.timeLimitMinutes;
+        fill(resultCard,
+            h(`div.result-title.${result.isSolved ? 'success-text' : 'warning-text'}`, resultTitle),
+            h('p.muted', message),
+            h('div.grid2',
+                h('div', h('span.field-label', 'Final score'), h('div.big-value', `${result.score} points`)),
+                h('div', h('span.field-label', 'Time'), h('div.big-value', duration(result.durationMs)))),
+            bestText ? h('p.success-text.strong.mt10', bestText) : null,
+            h('div.divider',
+                savedAs,
+                h('div.row', h('span.muted.grow', 'Game code: ', h('code.text', Layout.formatCode(game.code))),
+                    button('Copy', () => copyText(Layout.formatCode(game.code)), 'link small')),
+                button('Rename', async () => {
+                    const name = await prompt('Rename game', 'New name for this game:', game.name, (t) => library.validateName(t, game));
+                    if (!name) return;
+                    library.rename(game, name);
+                    app.save();
+                    online.gameRenamed(game);
+                    title.textContent = game.name;
+                    savedAs.textContent = `Saved in your library as "${game.name}"`;
+                }, 'link back-link')),
+            button('Play this game again', () => app.play(layout, game, timeLimitMs), 'accent block', { class: 'mt12' }),
+            h('div.card.compact.mt12.inner',
+                h('div.strong.mb8', 'New random game'),
+                h('div.grid2',
+                    field('Atoms', select(ATOM_COUNTS.map((n) => ({ label: String(n), value: n })), newAtoms, (v) => (newAtoms = v), { 'aria-label': 'Atoms for new game' })),
+                    field('Time mode', select(TIME_OPTIONS, newMinutes, (v) => (newMinutes = v), { 'aria-label': 'Time mode for new game' }))),
+                button('Play new random game', () => {
+                    settings.randomAtomCount = newAtoms;
+                    settings.timeLimitMinutes = newMinutes;
+                    app.save();
+                    app.playRandom(newAtoms, minutesToMs(newMinutes));
+                }, 'block')),
+            h('a.btn.block.mt8', { href: app.url(`/library/${game.id}`), 'data-link': '' }, 'Open in library'));
+        resultCard.hidden = false;
+        updateClock();
+        buildLeaderboard();
+    }
+
+    // ----- Top 10 of this game -----
+    function buildLeaderboard() {
+        if (!game || game.plays.length === 0 || !game.plays.some((p) => p.outcome === 'Solved')) {
+            topCard.hidden = true;
+            return;
+        }
+        const order = settings.leaderboardOrder;
+        const byTime = order === 'Time';
+        const rows = topPlays(game, order, 10).map((p, i) => rowFor(p, i + 1));
+        let own = null;
+        if (latest?.outcome === 'Solved' && !rows.some((r) => r.isLatest)) {
+            const place = topPlays(game, order, Infinity).indexOf(latest) + 1;
+            own = rowFor(latest, place);
+        }
+        fill(topCard,
+            h('div.row.head-row', h('span.strong.grow', 'Top 10'), sortSwitch(byTime, (t) => {
+                settings.leaderboardOrder = t ? 'Time' : 'Points';
+                app.save();
+                buildLeaderboard();
+            })),
+            leaderList(rows, byTime),
+            own ? [h('div.muted.center.ellipsis-row', '⋯'), h(`ol.leaders${byTime ? '.by-time' : ''}`, leaderRow(own))] : null);
+        topCard.hidden = false;
+    }
+
+    function rowFor(p, rank) {
+        return {
+            rank, player: p.player, score: p.score, durationMs: p.durationMs,
+            isCurrentPlayer: String(p.player).toLowerCase() === player.toLowerCase(), isLatest: p === latest,
+            title: `Played ${dateTime(p.playedAt)} · ${timeLimitText(p.timeLimitMs)} · ${p.raysFired} rays`,
+        };
+    }
+
+    const started = () => session.raysFired > 0 || session.guesses.size > 0;
+
+    refresh();
+    buildLeaderboard();
+
+    return {
+        el,
+        title: game?.name ?? 'Random game',
+        wantsMusic: true,
+        /** Leaving a started game counts as giving up, so it is recorded. */
+        async tryLeave() {
+            if (finished || !started()) return true;
+            if (!(await confirm('Leave game', 'This game is still running. Leave and count it as given up?'))) return false;
+            finish(session.giveUp());
+            return true;
+        },
+        onLeft() {
+            clearInterval(timer);
+        },
+        /** The tab is closing: a started game is recorded as given up. */
+        onUnload() {
+            if (!finished && started()) finish(session.giveUp());
+        },
+    };
+}
