@@ -147,11 +147,18 @@ public sealed class OnlineTests
         {
             session.Fire(port);
         }
-        foreach (var atom in layout.Atoms)
+        // One wrong check first: the first atom guessed one cell off (5 points), then the right answer.
+        var atoms = layout.Atoms.ToList();
+        var wrongCell = Board.AllCells().First(c => !layout.Contains(c));
+        foreach (var cell in atoms.Skip(1).Append(wrongCell))
         {
-            session.ToggleGuess(atom);
+            session.ToggleGuess(cell);
         }
-        var result = session.Check();
+        Assert.Equal(1, session.Check().WrongCount);
+        session.ToggleGuess(wrongCell);
+        session.ToggleGuess(atoms[0]);
+        var result = session.Check().Result!;
+        var checks = session.WrongChecks.Select(c => (IReadOnlyList<string>)c.Select(g => g.ToString()).ToList()).ToList();
 
         var player = Guid.NewGuid();
         var outbox = new OnlineOutbox(Path.Combine(Path.GetTempPath(), $"bb-outbox-{Guid.NewGuid():N}.json"));
@@ -159,7 +166,7 @@ public sealed class OnlineTests
         {
             Kind = OutboxKind.SubmitScore, PlayerId = player, PlayerName = "Åsa C#", Code = layout.Code, Name = "C# test game", GameType = "Random",
             Score = new ScoreRequest(Guid.NewGuid(), player, result.Outcome.ToString(), session.FiredPorts,
-                session.Guesses.Select(g => g.ToString()).ToList(), 25_000, null, DateTimeOffset.UtcNow, result.Score),
+                session.Guesses.Select(g => g.ToString()).ToList(), 25_000, null, DateTimeOffset.UtcNow, result.Score, checks),
         });
         var sync = await outbox.FlushAsync(api);
         Assert.Equal((1, 0, 0, (string?)null), (sync.Sent, sync.Refused, sync.Waiting, sync.Error));

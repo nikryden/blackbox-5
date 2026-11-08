@@ -209,7 +209,7 @@ public sealed class AccountTests
         {
             session.ToggleGuess(atom);
         }
-        var result = session.Check();
+        var result = session.Check().Result!;
         var player = signedIn.User.PlayerId;
         var outbox = new OnlineOutbox(Path.Combine(Path.GetTempPath(), $"bb-outbox-{Guid.NewGuid():N}.json"));
         outbox.Add(new OutboxItem

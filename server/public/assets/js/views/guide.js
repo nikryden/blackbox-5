@@ -28,6 +28,7 @@ export function guidePage(app, startStep = 0) {
     let doneText = null;   // ray steps: shown once the target port was fired
     let lastRay = null;    // ray steps: the last ray when trying other ports
     let result = null;     // puzzle: the checked answer
+    let checkMessage = null; // puzzle: after a wrong check (the atom stays hidden)
 
     // ----- side panel -----
     const title = h('h1.page-title');
@@ -61,6 +62,7 @@ export function guidePage(app, startStep = 0) {
         doneText = null;
         lastRay = null;
         result = null;
+        checkMessage = null;
         board.showPath([]);
 
         title.textContent = step.title;
@@ -115,8 +117,9 @@ export function guidePage(app, startStep = 0) {
             check.disabled = !session.canCheck;
             fill(body,
                 h('section.card.mt16.grid2',
-                    h('div', h('span.field-label', 'Points'), h('div.stat-value', String(session.rayScore))),
+                    h('div', h('span.field-label', 'Points'), h('div.stat-value', String(session.score))),
                     h('div', h('span.field-label', 'Guesses'), h('div.stat-value', `${session.guesses.size} / ${session.layout.count}`))),
+                checkMessage && !result ? h('p.warning-text.strong.mt16.m0', { role: 'status' }, checkMessage) : null,
                 result ? puzzleResult() : check);
         } else {
             const legend = (cls, label, t) => h('div.legend', h(`span.legend-dot.${cls}`, label), h('span.muted', t));
@@ -124,8 +127,8 @@ export function guidePage(app, startStep = 0) {
                 h('section.card.mt16',
                     legend('hit', 'H', 'Hit · 1 point'),
                     legend('reflection', 'R', 'Reflection · 1 point'),
-                    legend('detour', '1', 'Detour · 2 points'),
-                    legend('missed', '', 'Atom not found · 5 points')),
+                    legend('detour', '1', 'Detour · 1 point'),
+                    legend('missed', '', 'Atom in the wrong place at a check, or not found · 5 points')),
                 button('Play a game with 3 atoms', () => app.playRandom(3, null), 'accent big block', { class: 'mt16' }));
         }
     }
@@ -133,10 +136,8 @@ export function guidePage(app, startStep = 0) {
     function puzzleResult() {
         const rays = result.raysFired === 1 ? '1 ray' : `${result.raysFired} rays`;
         return h('section.card.mt16',
-            h(`div.result-title.guide-result.${result.isSolved ? 'success-text' : 'warning-text'}`, result.isSolved ? 'Found it!' : 'Not quite'),
-            h('p.muted', result.isSolved
-                ? `You found the atom with ${rays}: ${result.score} points. In a real game, fewer points is better.`
-                : `The amber atom shows where it was. A missed atom adds 5 points, so this would score ${result.score}. Try again?`),
+            h('div.result-title.guide-result.success-text', 'Found it!'),
+            h('p.muted', `You found the atom with ${rays}: ${result.score} points. In a real game, fewer points is better.`),
             button('Try again', () => show(index)));
     }
 
@@ -161,8 +162,16 @@ export function guidePage(app, startStep = 0) {
 
     function checkAnswer() {
         if (!session.canCheck) return;
-        result = session.check();
-        sounds.play(result.isSolved ? SoundEffect.Solved : SoundEffect.Failed);
+        const check = session.check();
+        if (!check.result) {
+            sounds.play(SoundEffect.Failed);
+            checkMessage = `Not quite: the atom is not there. That cost ${check.penalty} points. Fire more rays, move your guess and check again.`;
+            render();
+            return;
+        }
+        result = check.result;
+        checkMessage = null;
+        sounds.play(SoundEffect.Solved);
         for (let i = 0; i < 64; i++) {
             const state = result.correct.has(i) ? 'correct' : result.wrong.has(i) ? 'wrong' : result.missed.has(i) ? 'missed' : '';
             board.setCell(i, state, false);

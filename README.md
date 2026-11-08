@@ -8,6 +8,9 @@ Atoms are hidden in an 8×8 box. Fire rays in from the edges, see where they com
 ## Features
 
 - **Rays** follow the standard Black Box rules: hits, reflections and detours, with numbered and colour-matched ports.
+- **Scoring** (lowest wins): every ray you fire costs 1 point. When every atom is marked, check your answer: each atom
+  in the wrong place costs 5 points and you play on; you are told how many are wrong, not which. The atoms are only
+  shown when all are right, the time runs out or you give up (then each atom not found costs 5 points).
 - **Random games** with 3–8 atoms. When you finish one, it is saved to your library so you can replay it.
 - **Time mode**: solve the game before the clock runs out (1, 2, 3, 5 or 10 minutes), or play untimed.
 - **Game editor**: place atoms by hand, see a live ray preview, and save the game.

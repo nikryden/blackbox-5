@@ -133,7 +133,7 @@ public static class SoundCatalog
         SoundEffect.RemoveAtom => "Remove a guess",
         SoundEffect.Tick => "Countdown tick",
         SoundEffect.Solved => "Solved",
-        SoundEffect.Failed => "Missed atoms",
+        SoundEffect.Failed => "Wrong atoms",
         SoundEffect.TimeUp => "Time's up",
         _ => effect.ToString(),
     };

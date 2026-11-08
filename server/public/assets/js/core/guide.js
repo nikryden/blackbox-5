@@ -16,7 +16,7 @@ export const GUIDE_STEPS = Object.freeze([
             + 'In this guide you can see the atoms; in a real game they are hidden. Click port 2.',
         kind: GuideStepKind.Ray, layout: atoms('D5'), targetPort: 2, expected: RayOutcome.Detour,
         done: 'The ray met nothing and came out at port 23. Both ends get the same number and colour: that is a detour. '
-            + 'A detour costs 2 points.',
+            + 'Every ray you fire costs 1 point, whatever it does.',
     },
     {
         title: 'Hit',
@@ -47,13 +47,14 @@ export const GUIDE_STEPS = Object.freeze([
     {
         title: 'Find the atom',
         text: 'Now one atom is hidden. Fire rays to work out where it is, click that cell to mark your guess, then press Check answer. '
-            + 'Every ray costs points, and the lowest score wins.',
+            + 'Every ray costs 1 point. If your guess is wrong when you check, it costs 5 points and you look again. The lowest score wins.',
         kind: GuideStepKind.Puzzle, layout: atoms('F3'),
     },
     {
         title: "You're ready",
-        text: 'A real game hides 3 to 8 atoms and works the same way. Hit or reflection: 1 point. Detour: 2 points. '
-            + "Each atom you don't find: 5 points. Mark one guess per atom, then check your answer. "
+        text: 'A real game hides 3 to 8 atoms and works the same way. Every ray you fire costs 1 point. '
+            + 'Mark one guess per atom, then check your answer: each atom in the wrong place costs 5 points and you play on, '
+            + 'and the atoms are only shown when all are right. If you give up or the time runs out, each atom not found costs 5 points. '
             + 'Choose a time mode if you want a countdown.',
         kind: GuideStepKind.Finish, layout: Layout.empty,
     },

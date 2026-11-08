@@ -108,6 +108,9 @@
                                 </StackPanel>
                             </UniformGrid>
                         </Border>
+                        <TextBlock Text="{Binding CheckMessage}" Foreground="{StaticResource WarningTextBrush}" FontWeight="SemiBold"
+                                   TextWrapping="Wrap" Margin="0,16,0,0"
+                                   Visibility="{Binding CheckMessage, Converter={StaticResource NotNullToVisibility}}" />
                         <Button Content="Check answer" Style="{StaticResource AccentButton}" Command="{Binding CheckCommand}"
                                 Margin="0,16,0,0" MinHeight="44" FontSize="16"
                                 Visibility="{Binding IsPuzzlePlaying, Converter={StaticResource BoolToVisibility}}" />
@@ -155,13 +158,13 @@
                                         <Ellipse Fill="#FF4C8DFF" />
                                         <TextBlock Text="1" Foreground="White" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                     </Grid>
-                                    <TextBlock Style="{StaticResource LegendText}" Text="Detour · 2 points" />
+                                    <TextBlock Style="{StaticResource LegendText}" Text="Detour · 1 point" />
                                 </StackPanel>
                                 <StackPanel Orientation="Horizontal" Margin="0,4">
                                     <Grid Width="26" Height="26">
                                         <Ellipse Fill="{StaticResource MissedAtomBrush}" />
                                     </Grid>
-                                    <TextBlock Style="{StaticResource LegendText}" Text="Atom not found · 5 points" />
+                                    <TextBlock Style="{StaticResource LegendText}" Text="Atom in the wrong place at a check, or not found · 5 points" />
                                 </StackPanel>
                             </StackPanel>
                         </Border>

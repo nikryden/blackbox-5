@@ -95,8 +95,8 @@ export function homePage(app) {
             h('a.btn.link.small', { href: app.url('/guide'), 'data-link': '' }, 'Interactive guide')),
         legend('hit', 'H', 'Hit: the ray ran straight into an atom. Costs 1 point.'),
         legend('reflection', 'R', 'Reflection: the ray came back where it entered. Costs 1 point.'),
-        legend('detour', '1', 'Detour: the ray came out somewhere else. Both ends get the same number and colour. Costs 2 points.'),
-        h('p.muted.mt10', "An atom diagonally ahead turns a ray 90° away from it. Each atom you don't find costs 5 points. Lowest score wins."));
+        legend('detour', '1', 'Detour: the ray came out somewhere else. Both ends get the same number and colour. Costs 1 point.'),
+        h('p.muted.mt10', 'An atom diagonally ahead turns a ray 90° away from it. Every ray costs 1 point. When every atom is marked, check: each atom in the wrong place costs 5 points and you play on. Lowest score wins.'));
 
     const el = h('div.page',
         h('header.home-title',

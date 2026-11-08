@@ -349,7 +349,7 @@ final class Api
 
     // ----- scores and leaderboards -----
 
-    /** Records a finished play. The server replays the rays and guesses and calculates the score itself. */
+    /** Records a finished play. The server replays the rays, wrong checks and guesses and calculates the score itself. */
     private function addScore(Request $request, string $code): Response
     {
         $caller = $this->writer($request);
@@ -361,6 +361,7 @@ final class Api
         $outcome = is_string($data['outcome'] ?? null) ? $data['outcome'] : '';
         $rays = $data['rays'] ?? null;
         $guesses = $data['guesses'] ?? null;
+        $checks = $data['checks'] ?? [];
         $timeMs = $data['gameTimeMs'] ?? null;
         $limitS = $data['timeLimitSeconds'] ?? null;
 
@@ -372,6 +373,9 @@ final class Api
                 ? 'A list of at most 32 port numbers is required.' : null,
             'guesses' => !is_array($guesses) || !array_is_list($guesses) || count($guesses) > Layout::MAX_ATOMS || array_filter($guesses, fn($v) => !is_string($v)) !== []
                 ? 'A list of cell names (e.g. "B2") is required.' : null,
+            'checks' => !is_array($checks) || !array_is_list($checks) || count($checks) > 100
+                || array_filter($checks, fn($c) => !is_array($c) || !array_is_list($c) || count($c) > Layout::MAX_ATOMS) !== []
+                ? 'A list (at most 100) of the guesses at each wrong check is required.' : null,
             'gameTimeMs' => !is_int($timeMs) || $timeMs <= 0 || $timeMs > 86_400_000 ? 'Milliseconds, 1 to 86400000.' : null,
             'timeLimitSeconds' => $limitS !== null && (!is_int($limitS) || $limitS < 10 || $limitS > 3600) ? 'Seconds (10-3600) or null.' : null,
         ]);
@@ -389,7 +393,7 @@ final class Api
         $layout = Layout::tryParse((string)$game['code']) ?? throw new \LogicException('Stored game code is invalid.');
 
         try {
-            $result = Scorer::evaluate($layout, $rays, $guesses, $outcome);
+            $result = Scorer::evaluate($layout, $rays, $guesses, $outcome, $checks);
         } catch (ScoreRejected $e) {
             throw HttpError::validation([$e->field => $e->getMessage()]);
         }
@@ -401,7 +405,7 @@ final class Api
         if ($outcome === 'TimedOut' && ($limitS === null || $timeMs < $limitS * 1000 - 2000)) {
             throw HttpError::validation(['outcome' => 'Only a timed game can time out, at its time limit.']);
         }
-        if (in_array($outcome, ['Solved', 'Failed'], true) && $timeMs < 150 * (count($rays) + count($guesses) + 1)) {
+        if (in_array($outcome, ['Solved', 'Failed'], true) && $timeMs < 150 * (count($rays) + count($guesses) + count($checks) + 1)) {
             throw HttpError::validation(['gameTimeMs' => 'Too fast to be real.']);
         }
         if (isset($data['score']) && $data['score'] !== $result['score']) {

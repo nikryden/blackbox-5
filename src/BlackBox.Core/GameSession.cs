@@ -4,7 +4,7 @@ public enum GameOutcome
 {
     /// <summary>All atoms found.</summary>
     Solved,
-    /// <summary>Checked with one or more wrong guesses.</summary>
+    /// <summary>Checked with wrong guesses. Only in plays saved by older versions: a wrong check no longer ends the game.</summary>
     Failed,
     /// <summary>The time limit ran out.</summary>
     TimedOut,
@@ -35,14 +35,22 @@ public sealed record GameResult(
 }
 
 /// <summary>
-/// One play-through of a layout. Lower scores are better:
-/// hit or reflection costs 1, a detour costs 2 (two ports revealed), each atom not found costs 5.
+/// What pressing Check found. When some guesses were wrong the game goes on and <see cref="Result"/> is null:
+/// the player is only told how many were wrong, never which, so the solution stays hidden.
+/// </summary>
+public sealed record CheckResult(int WrongCount, int Penalty, GameResult? Result)
+{
+    public bool IsOver => Result is not null;
+}
+
+/// <summary>
+/// One play-through of a layout. Lower scores are better: every ray fired (a clue) costs 1, every wrong atom
+/// at a check costs 5 and the game goes on, and a game that ends unsolved (time out, give up) adds 5 per atom not found.
 /// </summary>
 public sealed class GameSession
 {
-    public const int HitCost = 1;
-    public const int ReflectionCost = 1;
-    public const int DetourCost = 2;
+    public const int RayCost = 1;
+    public const int WrongAtomCost = 5;
     public const int MissedAtomCost = 5;
 
     private readonly TimeProvider _time;
@@ -50,6 +58,7 @@ public sealed class GameSession
     private readonly Dictionary<int, PortMarker> _markers = new();
     private readonly HashSet<Cell> _guesses = new();
     private readonly List<int> _firedPorts = new();
+    private readonly List<IReadOnlyList<Cell>> _wrongChecks = new();
     private TimeSpan? _finalDuration;
     private int _detourCount;
 
@@ -82,7 +91,17 @@ public sealed class GameSession
     /// <summary>Ports in the order they were fired (the online service replays them to check the score).</summary>
     public IReadOnlyList<int> FiredPorts => _firedPorts;
 
+    /// <summary>Points for the rays fired: one per ray.</summary>
     public int RayScore { get; private set; }
+
+    /// <summary>Points for wrong atoms at checks.</summary>
+    public int PenaltyScore { get; private set; }
+
+    /// <summary>The score so far.</summary>
+    public int Score => RayScore + PenaltyScore;
+
+    /// <summary>The guesses of every check that had wrong atoms, in order (the online service replays them).</summary>
+    public IReadOnlyList<IReadOnlyList<Cell>> WrongChecks => _wrongChecks;
 
     public int RaysFired { get; private set; }
 
@@ -117,22 +136,20 @@ public sealed class GameSession
 
         RayResult ray = RayTracer.Trace(Layout, port);
         RaysFired++;
+        RayScore += RayCost;
         _firedPorts.Add(port.Number);
         switch (ray.Outcome)
         {
             case RayOutcome.Hit:
                 _markers[port.Number] = new PortMarker(port, MarkerKind.Hit);
-                RayScore += HitCost;
                 break;
             case RayOutcome.Reflection:
                 _markers[port.Number] = new PortMarker(port, MarkerKind.Reflection);
-                RayScore += ReflectionCost;
                 break;
             case RayOutcome.Detour:
                 _detourCount++;
                 _markers[port.Number] = new PortMarker(port, MarkerKind.Detour, _detourCount);
                 _markers[ray.Exit!.Value.Number] = new PortMarker(ray.Exit.Value, MarkerKind.Detour, _detourCount);
-                RayScore += DetourCost;
                 break;
         }
         return ray;
@@ -154,20 +171,36 @@ public sealed class GameSession
         return true;
     }
 
-    public bool CanCheck => !IsOver && _guesses.Count == Layout.Count;
+    /// <summary>
+    /// True when every atom has a guess and the guesses changed since the last wrong check
+    /// (checking the same guesses again would only cost points).
+    /// </summary>
+    public bool CanCheck => !IsOver && _guesses.Count == Layout.Count
+        && (_wrongChecks.Count == 0 || !_guesses.SetEquals(_wrongChecks[^1]));
 
-    /// <summary>Ends the game and scores the guesses.</summary>
-    public GameResult Check()
+    /// <summary>
+    /// Checks the guesses. All right: the game is solved and over. Otherwise each wrong atom costs
+    /// <see cref="WrongAtomCost"/> and the game goes on.
+    /// </summary>
+    public CheckResult Check()
     {
         if (UpdateClock())
         {
-            return Result!;
+            return new CheckResult(0, 0, Result);
         }
         if (!CanCheck)
         {
-            throw new InvalidOperationException("Place one guess per atom before checking.");
+            throw new InvalidOperationException("Place one guess per atom, and change them after a wrong check, before checking.");
         }
-        return End(null);
+        int wrong = _guesses.Count(c => !Layout.Contains(c));
+        if (wrong == 0)
+        {
+            return new CheckResult(0, 0, End(GameOutcome.Solved));
+        }
+        int penalty = WrongAtomCost * wrong;
+        PenaltyScore += penalty;
+        _wrongChecks.Add(_guesses.OrderBy(c => c.Row).ThenBy(c => c.Col).ToList());
+        return new CheckResult(wrong, penalty, null);
     }
 
     public GameResult GiveUp() => Result ?? End(GameOutcome.GaveUp);
@@ -187,15 +220,14 @@ public sealed class GameSession
         return false;
     }
 
-    private GameResult End(GameOutcome? forcedOutcome)
+    private GameResult End(GameOutcome outcome)
     {
         _finalDuration = Elapsed;
         var correct = _guesses.Where(Layout.Contains).ToHashSet();
         var wrong = _guesses.Where(c => !Layout.Contains(c)).ToHashSet();
         var missed = Layout.Atoms.Where(a => !_guesses.Contains(a)).ToHashSet();
 
-        GameOutcome outcome = forcedOutcome ?? (missed.Count == 0 ? GameOutcome.Solved : GameOutcome.Failed);
-        int score = RayScore + MissedAtomCost * missed.Count;
+        int score = Score + MissedAtomCost * missed.Count;
         Result = new GameResult(outcome, score, _finalDuration.Value, RaysFired, correct, wrong, missed);
         return Result;
     }

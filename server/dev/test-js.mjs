@@ -78,11 +78,22 @@ test('scores match the C# app (300 plays)', () => {
     for (const p of fixtures.plays) {
         let clock = 0;
         const session = new GameSession(Layout.parse(p.code), null, () => clock);
+        const place = (names) => {
+            for (const g of session.guessNames()) session.toggleGuess(parseCell(g));
+            for (const g of names) session.toggleGuess(parseCell(g));
+        };
         for (const port of p.rays) session.fire(port);
-        for (const g of p.guesses) session.toggleGuess(parseCell(g));
+        for (const c of p.checks) {
+            place(c);
+            const wrong = session.check();
+            same(null, wrong.result, `${p.code} wrong check goes on`);
+            check(wrong.wrongCount > 0 && wrong.penalty === 5 * wrong.wrongCount, `${p.code} wrong check costs 5 per atom`);
+        }
+        same(JSON.stringify(p.checks), JSON.stringify(session.wrongCheckNames()), `${p.code} checks`);
+        place(p.guesses);
         clock = 60000;
-        const result = p.outcome === 'GaveUp' || session.guesses.size !== session.layout.count ? session.giveUp() : session.check();
-        if (p.outcome !== 'GaveUp' && p.outcome !== 'TimedOut') same(p.outcome, result.outcome, p.code);
+        const result = p.outcome === 'Solved' ? session.check().result : session.giveUp();
+        same(p.outcome, result.outcome, p.code);
         same(p.score, result.score, `${p.code} score`);
     }
 });

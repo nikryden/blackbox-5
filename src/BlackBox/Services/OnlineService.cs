@@ -332,7 +332,8 @@ public sealed class OnlineService : IDisposable
     }
 
     /// <summary>Queues a finished play (and its game) and tries to send it. Only signed-in players are shared.</summary>
-    public void ScoreFinished(SavedGame game, PlayRecord play, IReadOnlyList<int> rays, IEnumerable<string> guesses)
+    public void ScoreFinished(SavedGame game, PlayRecord play, IReadOnlyList<int> rays, IEnumerable<string> guesses,
+        IReadOnlyList<IReadOnlyList<string>> wrongChecks)
     {
         if (!Settings.Enabled || !IsShared(game) || OnlineIdentity(play.Player) is not { } who)
         {
@@ -352,7 +353,7 @@ public sealed class OnlineService : IDisposable
                 play.ScoreId ??= Guid.NewGuid(), who.PlayerId, play.Outcome.ToString(), rays.ToList(), guesses.ToList(),
                 Math.Max(1, (int)Math.Round(play.Duration.TotalMilliseconds)),
                 play.TimeLimit is { } limit ? (int)limit.TotalSeconds : null,
-                play.PlayedAt, play.Score),
+                play.PlayedAt, play.Score, wrongChecks),
         });
         _ = SyncAsync();
     }

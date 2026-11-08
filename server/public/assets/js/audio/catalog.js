@@ -27,7 +27,7 @@ export function soundName(sound) {
 export function effectTitle(effect) {
     return {
         Hit: 'Hit', Reflection: 'Reflection', Detour: 'Detour', PlaceAtom: 'Place a guess', RemoveAtom: 'Remove a guess',
-        Tick: 'Countdown tick', Solved: 'Solved', Failed: 'Missed atoms', TimeUp: "Time's up",
+        Tick: 'Countdown tick', Solved: 'Solved', Failed: 'Wrong atoms', TimeUp: "Time's up",
     }[effect] ?? effect;
 }
 

@@ -64,6 +64,10 @@ public sealed partial class GuideViewModel : PageViewModel
 
     public bool IsPuzzlePlaying => IsPuzzle && !IsOver;
 
+    /// <summary>After a wrong check in the puzzle: what it cost. The atom is not shown.</summary>
+    [ObservableProperty]
+    public partial string? CheckMessage { get; private set; }
+
     [ObservableProperty]
     public partial string ResultTitle { get; private set; } = "";
 
@@ -82,6 +86,7 @@ public sealed partial class GuideViewModel : PageViewModel
         LastRay = null;
         IsOver = false;
         IsSolved = false;
+        CheckMessage = null;
         ResultTitle = "";
         ResultMessage = "";
         Board.ShowPath([]);
@@ -122,7 +127,7 @@ public sealed partial class GuideViewModel : PageViewModel
             port.IsTarget = waiting && port.Number == Step.TargetPort;
             port.IsEnabled = !IsFinish && _session.CanFire(port.Port) && (!waiting || port.IsTarget);
         }
-        Score = _session.RayScore;
+        Score = _session.Score;
         GuessText = $"{_session.Guesses.Count} / {_session.Layout.Count}";
         CheckCommand.NotifyCanExecuteChanged();
     }
@@ -176,10 +181,18 @@ public sealed partial class GuideViewModel : PageViewModel
     [RelayCommand(CanExecute = nameof(CanCheck))]
     private void Check()
     {
-        var result = _session.Check();
+        var check = _session.Check();
+        if (check.Result is not { } result)
+        {
+            _main.Sounds.Play(SoundEffect.Failed);
+            CheckMessage = $"Not quite: the atom is not there. That cost {check.Penalty} points. Fire more rays, move your guess and check again.";
+            Refresh();
+            return;
+        }
         IsOver = true;
-        IsSolved = result.IsSolved;
-        _main.Sounds.Play(result.IsSolved ? SoundEffect.Solved : SoundEffect.Failed);
+        IsSolved = true;
+        CheckMessage = null;
+        _main.Sounds.Play(SoundEffect.Solved);
         foreach (var (cell, item) in Board.Cells)
         {
             item.State = result.Correct.Contains(cell) ? CellState.Correct
@@ -193,10 +206,8 @@ public sealed partial class GuideViewModel : PageViewModel
             port.IsEnabled = false;
         }
         string rays = result.RaysFired == 1 ? "1 ray" : $"{result.RaysFired} rays";
-        ResultTitle = result.IsSolved ? "Found it!" : "Not quite";
-        ResultMessage = result.IsSolved
-            ? $"You found the atom with {rays}: {result.Score} points. In a real game, fewer points is better."
-            : $"The amber atom shows where it was. A missed atom adds 5 points, so this would score {result.Score}. Try again?";
+        ResultTitle = "Found it!";
+        ResultMessage = $"You found the atom with {rays}: {result.Score} points. In a real game, fewer points is better.";
         CheckCommand.NotifyCanExecuteChanged();
     }
 

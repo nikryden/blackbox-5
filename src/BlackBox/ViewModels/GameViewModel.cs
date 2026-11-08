@@ -149,6 +149,10 @@ public sealed partial class GameViewModel : PageViewModel
 
     // ----- result panel -----
 
+    /// <summary>After a wrong check: how many atoms were wrong and what it cost (never which ones).</summary>
+    [ObservableProperty]
+    public partial string? CheckMessage { get; private set; }
+
     [ObservableProperty]
     public partial string ResultTitle { get; private set; } = "";
 
@@ -249,7 +253,7 @@ public sealed partial class GameViewModel : PageViewModel
         {
             port.IsEnabled = _session.CanFire(port.Port);
         }
-        Score = _session.RayScore;
+        Score = _session.Score;
         RaysFired = _session.RaysFired;
         GuessText = $"{_session.Guesses.Count} / {AtomCount}";
         CheckCommand.NotifyCanExecuteChanged();
@@ -259,7 +263,23 @@ public sealed partial class GameViewModel : PageViewModel
     private bool CanCheck() => _session.CanCheck;
 
     [RelayCommand(CanExecute = nameof(CanCheck))]
-    private void Check() => Finish(_session.Check());
+    private void Check()
+    {
+        var check = _session.Check();
+        if (check.Result is { } result)
+        {
+            Finish(result);
+            return;
+        }
+        _main.Sounds.Play(SoundEffect.Failed);
+        CheckMessage = WrongCheckText(check);
+        Refresh();
+    }
+
+    /// <summary>E.g. "2 atoms are in the wrong place: +10 points. Move them and check again."</summary>
+    public static string WrongCheckText(CheckResult check) =>
+        (check.WrongCount == 1 ? "1 atom is in the wrong place" : $"{check.WrongCount} atoms are in the wrong place")
+        + $": +{check.Penalty} points. Move {(check.WrongCount == 1 ? "it" : "them")} and check again.";
 
     private bool CanGiveUp() => !IsOver;
 
@@ -276,10 +296,10 @@ public sealed partial class GameViewModel : PageViewModel
     {
         _timer.Stop();
         IsOver = true;
+        CheckMessage = null;
         switch (result.Outcome)
         {
             case GameOutcome.Solved: _main.Sounds.Play(SoundEffect.Solved); break;
-            case GameOutcome.Failed: _main.Sounds.Play(SoundEffect.Failed); break;
             case GameOutcome.TimedOut: _main.Sounds.Play(SoundEffect.TimeUp); break;
         }
 
@@ -304,7 +324,8 @@ public sealed partial class GameViewModel : PageViewModel
         var play = PlayRecord.From(result, Player, _session.TimeLimit, _main.Time.GetLocalNow());
         _main.Library.RecordPlay(_game, play);
         _main.SaveLibrary();
-        _main.Online?.ScoreFinished(_game, play, _session.FiredPorts, _session.Guesses.Select(c => c.ToString()));
+        _main.Online?.ScoreFinished(_game, play, _session.FiredPorts, _session.Guesses.Select(c => c.ToString()),
+            _session.WrongChecks.Select(check => check.Select(c => c.ToString()).ToList()).ToList());
 
         _latest = play;
         BuildLeaderboard();
@@ -318,16 +339,15 @@ public sealed partial class GameViewModel : PageViewModel
         ResultTitle = result.Outcome switch
         {
             GameOutcome.Solved => "Solved!",
-            GameOutcome.Failed => result.Missed.Count == 1 ? "1 atom missed" : $"{result.Missed.Count} atoms missed",
             GameOutcome.TimedOut => "Time's up",
             _ => "Game over",
         };
         ResultMessage = result.Outcome switch
         {
-            GameOutcome.Solved => $"You found all {Format.Atoms(AtomCount)} using {result.RaysFired} {(result.RaysFired == 1 ? "ray" : "rays")}.",
-            GameOutcome.Failed => "Green atoms were found. Red crosses were wrong guesses, amber atoms were missed.",
-            GameOutcome.TimedOut => "The time limit ran out. The atoms are revealed on the board.",
-            _ => "The atoms are revealed on the board.",
+            GameOutcome.Solved => $"You found all {Format.Atoms(AtomCount)} using {result.RaysFired} {(result.RaysFired == 1 ? "ray" : "rays")}."
+                + (_session.PenaltyScore > 0 ? $" Wrong atoms at checks added {_session.PenaltyScore} points." : ""),
+            GameOutcome.TimedOut => "The time limit ran out. " + RevealText,
+            _ => RevealText,
         };
         ResultScore = $"{result.Score} points";
         ResultTime = Format.Duration(result.Duration);
@@ -344,6 +364,8 @@ public sealed partial class GameViewModel : PageViewModel
         UpdateClock();
         RenameCommand.NotifyCanExecuteChanged();
     }
+
+    private const string RevealText = "Green atoms were right, red crosses were wrong and amber atoms were not found (5 points each).";
 
     public bool SoundOn
     {

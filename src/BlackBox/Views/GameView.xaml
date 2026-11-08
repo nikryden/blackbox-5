@@ -131,7 +131,10 @@
                 <!-- While playing -->
                 <StackPanel Visibility="{Binding IsPlaying, Converter={StaticResource BoolToVisibility}}" Margin="0,16,0,0">
                     <TextBlock Style="{StaticResource Muted}"
-                               Text="Click a number on the rim to fire a ray. Click cells to mark where you think the atoms are. When every atom is marked, check your answer." />
+                               Text="Click a number on the rim to fire a ray (1 point). Click cells to mark where you think the atoms are. When every atom is marked, check your answer: each atom in the wrong place costs 5 points and you play on." />
+                    <TextBlock Text="{Binding CheckMessage}" Foreground="{StaticResource WarningTextBrush}" FontWeight="SemiBold"
+                               TextWrapping="Wrap" Margin="0,12,0,0"
+                               Visibility="{Binding CheckMessage, Converter={StaticResource NotNullToVisibility}}" />
                     <Button Content="Check answer" Style="{StaticResource AccentButton}" Command="{Binding CheckCommand}"
                             Margin="0,16,0,0" MinHeight="44" FontSize="16" />
                     <Button Content="Give up" Style="{StaticResource FlatButton}" Command="{Binding GiveUpCommand}" Margin="0,8,0,0" />

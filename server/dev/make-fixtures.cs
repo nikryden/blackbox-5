@@ -20,7 +20,8 @@ for (int i = 0; i < 300; i++)
     layouts.Add(new { code = layout.Code, atoms = layout.Atoms.Select(a => a.ToString()).ToList(), rays });
 }
 
-// Whole plays: fire random allowed ports, guess, finish; record what GameSession scores.
+// Whole plays: fire random allowed ports, check wrong guesses a few times, then solve or give up;
+// record what GameSession scores.
 var plays = new List<object>();
 for (int i = 0; i < 300; i++)
 {
@@ -36,17 +37,36 @@ for (int i = 0; i < 300; i++)
         session.Fire(port);
         fired.Add(port.Number);
     }
-    // Guess: sometimes all correct, sometimes some random cells.
     var cells = Board.AllCells().ToList();
-    var guesses = random.Next(3) == 0
-        ? layout.Atoms.ToList()
-        : layout.Atoms.Select(a => random.Next(2) == 0 ? a : cells[random.Next(cells.Count)]).Distinct().ToList();
-    foreach (var cell in guesses) session.ToggleGuess(cell);
-    var result = session.CanCheck && random.Next(4) != 0 ? session.Check() : session.GiveUp();
+    void Place(IEnumerable<Cell> guess)
+    {
+        foreach (var g in session.Guesses.ToList()) session.ToggleGuess(g);
+        foreach (var cell in guess) session.ToggleGuess(cell);
+    }
+    // Wrong checks: some atoms right, some random cells (only checked when at least one is wrong).
+    int tries = random.Next(0, 4);
+    for (int t = 0; t < tries; t++)
+    {
+        Place(layout.Atoms.Select(a => random.Next(2) == 0 ? a : cells[random.Next(cells.Count)]).Distinct().ToList());
+        if (session.CanCheck && session.Guesses.Any(g => !layout.Contains(g))) session.Check();
+    }
+    // Finish: usually solve; otherwise give up with some guesses on the board.
+    GameResult result;
+    if (random.Next(3) != 0)
+    {
+        Place(layout.Atoms);
+        result = session.Check().Result!;
+    }
+    else
+    {
+        Place(layout.Atoms.Where(_ => random.Next(2) == 0).ToList());
+        result = session.GiveUp();
+    }
     plays.Add(new
     {
         code = layout.Code,
         rays = fired,
+        checks = session.WrongChecks.Select(c => c.Select(g => g.ToString()).ToList()).ToList(),
         guesses = session.Guesses.Select(g => g.ToString()).ToList(),
         outcome = result.Outcome.ToString(),
         score = result.Score,

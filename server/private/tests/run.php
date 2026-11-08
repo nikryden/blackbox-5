@@ -113,11 +113,24 @@ test('ray tracing matches the C# app (300 layouts x 32 ports)', function () use 
 });
 
 test('scores match the C# app (300 plays)', function () use ($fixtures) {
+    $withChecks = 0;
     foreach ($fixtures['plays'] as $p) {
-        $result = Scorer::evaluate(Layout::tryParse($p['code']), $p['rays'], $p['guesses'], $p['outcome']);
+        $withChecks += $p['checks'] !== [] ? 1 : 0;
+        $result = Scorer::evaluate(Layout::tryParse($p['code']), $p['rays'], $p['guesses'], $p['outcome'], $p['checks']);
         same($p['score'], $result['score'], "{$p['code']} score");
         same($p['outcome'], $result['outcome'], "{$p['code']} outcome");
     }
+    check($withChecks > 50, 'many fixture plays have wrong checks');
+});
+
+test('scoring: 1 point per ray, 5 per wrong atom at a check, 5 per atom not found when unsolved', function () {
+    $layout = Layout::fromCells([[0, 0], [7, 7]]); // A1, H8
+    // Port 1 enters at A1's row: a hit (1 point, whatever the ray does).
+    same(1, Scorer::evaluate($layout, [1], ['A1', 'H8'], 'Solved')['score']);
+    // Two wrong checks: one wrong atom (5), then two (10).
+    same(1 + 5 + 10, Scorer::evaluate($layout, [1], ['A1', 'H8'], 'Solved', [['A1', 'B2'], ['C3', 'D4']])['score']);
+    // Given up with one atom found: 5 for the one not found.
+    same(5 + 5, Scorer::evaluate($layout, [], ['A1'], 'GaveUp', [['A1', 'B2']])['score']);
 });
 
 test('impossible plays are rejected', function () use ($fixtures) {
@@ -137,6 +150,9 @@ test('impossible plays are rejected', function () use ($fixtures) {
         'cell outside board' => fn() => Scorer::evaluate($layout, [], ['Z9'], 'GaveUp'),
         'port 33' => fn() => Scorer::evaluate($layout, [33], [], 'GaveUp'),
         'unknown outcome' => fn() => Scorer::evaluate($layout, [], [], 'Won'),
+        'a right check that did not end the game' => fn() => Scorer::evaluate($layout, $solved['rays'], $solved['guesses'], 'Solved', [$solved['guesses']]),
+        'a check with too few guesses' => fn() => Scorer::evaluate($layout, $solved['rays'], $solved['guesses'], 'Solved', [[]]),
+        'a check outside the board' => fn() => Scorer::evaluate($layout, [], [], 'GaveUp', [array_fill(0, $layout->count(), 'Z9')]),
     ];
     foreach ($rejects as $name => $call) {
         try {

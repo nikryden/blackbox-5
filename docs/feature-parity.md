@@ -13,7 +13,9 @@ What each BlackBox client can do. Keep this up to date when a feature changes in
 | Time mode: none, 1, 2, 3, 5, 10 min; countdown ticks in the last 10 s | ✓ | ✓ | |
 | Rays: hit, reflection, detour with numbered, colour-matched ports | ✓ | ✓ | Same rules, checked against shared fixtures |
 | Guesses (at most one per atom), Check answer, Give up | ✓ | ✓ | |
-| Result: score, time, record / personal best, reveal of correct, wrong and missed atoms | ✓ | ✓ | |
+| Scoring: 1 point per ray (clue), whatever it does; 5 per atom in the wrong place at each check; 5 per atom not found when time runs out or the player gives up. Lowest wins | ✓ | ✓ | Same rules in C#, PHP and JS, checked against shared fixtures. Older plays (before 2026-11-08) were scored with detour 2 and a check that ended the game ("Missed atoms") |
+| A wrong check says only how many atoms are wrong and what it cost; the game goes on and nothing is revealed. The same guesses can't be checked twice in a row | ✓ | ✓ | The wrong checks are sent with the score so the server can replay them |
+| Result: score, time, record / personal best, reveal of correct, wrong and missed atoms | ✓ | ✓ | The atoms are shown only when all are right, the time runs out or the player gives up |
 | Top 10 of the game after playing, with your place when outside the top 10 | ✓ | ✓ | |
 | Rename the game, copy its code, play again, new random game | ✓ | ✓ | |
 | Leaving a started game counts as giving up | ✓ | ✓ | Web: also when the tab is closed |
