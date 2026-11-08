@@ -304,10 +304,10 @@ function runApiTests(string $base): void
         same(['Ada L', 'Alan'], array_column($a->call('GET', '/players')[1]['items'], 'name'));
     });
 
-    // A solved fixture play with some rays.
+    // A solved fixture play with some rays and a wrong check.
     $play = null;
     foreach ($fixtures['plays'] as $p) {
-        if ($p['outcome'] === 'Solved' && count($p['rays']) >= 2) {
+        if ($p['outcome'] === 'Solved' && count($p['rays']) >= 2 && $p['checks'] !== []) {
             $play = $p;
             break;
         }
@@ -339,7 +339,7 @@ function runApiTests(string $base): void
     });
 
     test('scores: server calculates the score and rejects cheating', function () use ($a, $b, $pa, $pb, $code, $play) {
-        $base = ['playerId' => $pa, 'outcome' => 'Solved', 'rays' => $play['rays'], 'guesses' => $play['guesses'], 'gameTimeMs' => 42000, 'timeLimitSeconds' => null];
+        $base = ['playerId' => $pa, 'outcome' => 'Solved', 'rays' => $play['rays'], 'guesses' => $play['guesses'], 'checks' => $play['checks'], 'gameTimeMs' => 42000, 'timeLimitSeconds' => null];
         $id = TestApp::guid();
         [$status, $score] = $a->call('POST', "/games/$code/scores", $base + ['scoreId' => $id, 'score' => $play['score']]);
         same(201, $status, json_encode($score));
@@ -352,6 +352,9 @@ function runApiTests(string $base): void
         same(422, $a->call('POST', "/games/$code/scores", $base + ['scoreId' => TestApp::guid(), 'score' => 0])[0], 'claimed score');
         same(422, $a->call('POST', "/games/$code/scores", ['rays' => [...$play['rays'], $play['rays'][0]], 'scoreId' => TestApp::guid()] + $base)[0], 'port twice');
         same(422, $a->call('POST', "/games/$code/scores", ['guesses' => array_fill(0, count($play['guesses']), 'A1'), 'scoreId' => TestApp::guid()] + $base)[0], 'bad guesses');
+        same(422, $a->call('POST', "/games/$code/scores", ['checks' => [$play['guesses']], 'scoreId' => TestApp::guid()] + $base)[0], 'a right check');
+        same(422, $a->call('POST', "/games/$code/scores", ['checks' => 'A1', 'scoreId' => TestApp::guid()] + $base)[0], 'checks not a list');
+        same(422, $a->call('POST', "/games/$code/scores", ['checks' => [], 'scoreId' => TestApp::guid(), 'score' => $play['score']] + $base)[0], 'penalty left out');
         same(422, $a->call('POST', "/games/$code/scores", ['gameTimeMs' => 100, 'scoreId' => TestApp::guid()] + $base)[0], 'too fast');
         same(422, $a->call('POST', "/games/$code/scores", ['timeLimitSeconds' => 60, 'gameTimeMs' => 90000, 'scoreId' => TestApp::guid()] + $base)[0], 'over time limit');
         same(422, $a->call('POST', "/games/$code/scores", ['outcome' => 'TimedOut', 'scoreId' => TestApp::guid()] + $base)[0], 'untimed cannot time out');
@@ -363,7 +366,7 @@ function runApiTests(string $base): void
         $extra = null;
         for ($port = 1; $port <= 32 && $extra === null; $port++) {
             try {
-                \BlackBox\Server\Game\Scorer::evaluate($layout, [...$play['rays'], $port], $play['guesses'], 'Solved');
+                \BlackBox\Server\Game\Scorer::evaluate($layout, [...$play['rays'], $port], $play['guesses'], 'Solved', $play['checks']);
                 $extra = $port;
             } catch (\BlackBox\Server\Game\ScoreRejected) {
             }

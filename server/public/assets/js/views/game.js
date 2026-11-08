@@ -15,6 +15,12 @@ import {
 const LOW_TIME_MS = 30000;
 const TICK_FROM_SECONDS = 10;
 
+/** After a wrong check, like GameViewModel.WrongCheckText: "2 atoms are in the wrong place: +10 points. Move them and check again." */
+export function wrongCheckText(check) {
+    const one = check.wrongCount === 1;
+    return `${one ? '1 atom is' : `${check.wrongCount} atoms are`} in the wrong place: +${check.penalty} points. Move ${one ? 'it' : 'them'} and check again.`;
+}
+
 export function gamePage(app, layout, game, timeLimitMs) {
     const { library, sounds, online } = app;
     const settings = library.settings;
@@ -53,9 +59,11 @@ export function gamePage(app, layout, game, timeLimitMs) {
         h('div', h('span.field-label', 'Guesses'), guessValue),
         h('div', h('span.field-label', timeLimitMs ? 'Time left' : 'Time'), clockValue));
 
-    const checkButton = button('Check answer', () => finish(session.check()), 'accent big block');
+    const checkButton = button('Check answer', checkAnswer, 'accent big block');
+    const checkMessage = h('p.warning-text.strong', { hidden: true, role: 'status' });
     const playing = h('div.mt16',
-        h('p.muted', 'Click a number on the rim to fire a ray. Click cells to mark where you think the atoms are. When every atom is marked, check your answer.'),
+        h('p.muted', 'Click a number on the rim to fire a ray (1 point). Click cells to mark where you think the atoms are. When every atom is marked, check your answer: each atom in the wrong place costs 5 points and you play on.'),
+        checkMessage,
         checkButton,
         button('Give up', async () => {
             if (!session.isOver && await confirm('Give up', 'Give up and reveal the atoms?')) finish(session.giveUp());
@@ -119,10 +127,23 @@ export function gamePage(app, layout, game, timeLimitMs) {
             board.setCell(i, guessed ? 'guess' : '', !session.isOver && (guessed || !full));
         }
         for (let port = 1; port <= 32; port++) board.setPortEnabled(port, session.canFire(port));
-        scoreValue.textContent = String(session.rayScore);
+        scoreValue.textContent = String(session.score);
         guessValue.textContent = `${session.guesses.size} / ${layout.count}`;
         checkButton.disabled = !session.canCheck;
         updateClock();
+    }
+
+    function checkAnswer() {
+        if (!session.canCheck) return;
+        const check = session.check();
+        if (check.result) {
+            finish(check.result);
+            return;
+        }
+        sounds.play(SoundEffect.Failed);
+        checkMessage.textContent = wrongCheckText(check);
+        checkMessage.hidden = false;
+        refresh();
     }
 
     function tick() {
@@ -156,7 +177,6 @@ export function gamePage(app, layout, game, timeLimitMs) {
         finished = true;
         clearInterval(timer);
         if (result.outcome === GameOutcome.Solved) sounds.play(SoundEffect.Solved);
-        else if (result.outcome === GameOutcome.Failed) sounds.play(SoundEffect.Failed);
         else if (result.outcome === GameOutcome.TimedOut) sounds.play(SoundEffect.TimeUp);
 
         // Reveal the board.
@@ -175,19 +195,19 @@ export function gamePage(app, layout, game, timeLimitMs) {
             durationMs: result.durationMs, timeLimitMs, raysFired: result.raysFired,
         });
         app.save();
-        online.scoreFinished(game, play, session.firedPorts, session.guessNames());
+        online.scoreFinished(game, play, session.firedPorts, session.guessNames(), session.wrongCheckNames());
         latest = play;
 
         const beats = (before) => result.isSolved && (!before || result.score < before.score || (result.score === before.score && result.durationMs < before.durationMs));
         const newRecord = beats(recordBefore);
         const newPersonalBest = beats(mineBefore);
-        const missed = result.missed.size;
-        const resultTitle = { Solved: 'Solved!', Failed: missed === 1 ? '1 atom missed' : `${missed} atoms missed`, TimedOut: "Time's up" }[result.outcome] ?? 'Game over';
+        const resultTitle = { Solved: 'Solved!', TimedOut: "Time's up" }[result.outcome] ?? 'Game over';
+        const reveal = 'Green atoms were right, red crosses were wrong and amber atoms were not found (5 points each).';
         const message = {
-            Solved: `You found all ${atomsText(layout.count)} using ${result.raysFired} ${result.raysFired === 1 ? 'ray' : 'rays'}.`,
-            Failed: 'Green atoms were found. Red crosses were wrong guesses, amber atoms were missed.',
-            TimedOut: 'The time limit ran out. The atoms are revealed on the board.',
-        }[result.outcome] ?? 'The atoms are revealed on the board.';
+            Solved: `You found all ${atomsText(layout.count)} using ${result.raysFired} ${result.raysFired === 1 ? 'ray' : 'rays'}.`
+                + (session.penaltyScore > 0 ? ` Wrong atoms at checks added ${session.penaltyScore} points.` : ''),
+            TimedOut: `The time limit ran out. ${reveal}`,
+        }[result.outcome] ?? reveal;
         const bestText = newRecord
             ? (recordBefore ? 'New record for this game!' : 'First solve of this game!')
             : newPersonalBest
@@ -197,6 +217,7 @@ export function gamePage(app, layout, game, timeLimitMs) {
 
         title.textContent = game.name;
         playing.hidden = true;
+        checkMessage.hidden = true;
         const savedAs = h('p', `Saved in your library as "${game.name}"`);
         let newAtoms = Math.min(8, Math.max(3, layout.count));
         let newMinutes = TIME_OPTIONS.find((o) => minutesToMs(o.value) === timeLimitMs)?.value ?? settings.timeLimitMinutes;

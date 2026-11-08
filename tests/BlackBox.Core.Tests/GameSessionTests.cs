@@ -26,14 +26,15 @@ public class GameSessionTests
     private static readonly Layout TwoAtoms = Layout.From([new Cell(3, 0), new Cell(5, 5)]);
 
     [Fact]
-    public void Firing_rays_adds_markers_and_costs_points()
+    public void Every_ray_costs_one_point_and_adds_markers()
     {
         var game = new GameSession(TwoAtoms);
 
         Assert.Equal(RayOutcome.Hit, game.Fire(new Port(1))!.Outcome);           // row 0 hits (3,0)
         Assert.Equal(RayOutcome.Detour, game.Fire(new Port(8))!.Outcome);        // row 7 goes straight through
 
-        Assert.Equal(GameSession.HitCost + GameSession.DetourCost, game.RayScore);
+        Assert.Equal(2 * GameSession.RayCost, game.RayScore);                    // a detour costs the same as a hit
+        Assert.Equal(2, game.Score);
         Assert.Equal(MarkerKind.Hit, game.Markers[1].Kind);
         Assert.Equal(MarkerKind.Detour, game.Markers[8].Kind);
         Assert.Equal(1, game.Markers[8].DetourNumber);
@@ -71,8 +72,10 @@ public class GameSessionTests
         game.ToggleGuess(new Cell(3, 0));
         game.ToggleGuess(new Cell(5, 5));
 
-        var result = game.Check();
+        var check = game.Check();
 
+        Assert.True(check.IsOver);
+        var result = check.Result!;
         Assert.Equal(GameOutcome.Solved, result.Outcome);
         Assert.Equal(1, result.Score);
         Assert.Equal(2, result.Correct.Count);
@@ -81,16 +84,50 @@ public class GameSessionTests
     }
 
     [Fact]
-    public void Each_missed_atom_costs_five_points_and_fails_the_game()
+    public void A_wrong_check_costs_five_points_per_wrong_atom_and_the_game_goes_on()
+    {
+        var game = new GameSession(TwoAtoms);
+        game.Fire(new Port(1));
+        game.ToggleGuess(new Cell(3, 0));
+        game.ToggleGuess(new Cell(0, 7));
+
+        var check = game.Check();
+
+        Assert.False(check.IsOver);
+        Assert.Null(game.Result);                         // nothing is revealed
+        Assert.Equal(1, check.WrongCount);
+        Assert.Equal(GameSession.WrongAtomCost, check.Penalty);
+        Assert.Equal(1 + 5, game.Score);
+        Assert.Equal([[new Cell(3, 0), new Cell(0, 7)]], game.WrongChecks);
+
+        // The same guesses can't be checked again; move the wrong one and play on.
+        Assert.False(game.CanCheck);
+        game.ToggleGuess(new Cell(0, 7));
+        game.ToggleGuess(new Cell(1, 7));
+        Assert.Equal(1, game.Check().WrongCount);
+        Assert.Equal(1 + 5 + 5, game.Score);
+
+        game.ToggleGuess(new Cell(1, 7));
+        game.ToggleGuess(new Cell(5, 5));
+        var result = game.Check().Result!;
+        Assert.Equal(GameOutcome.Solved, result.Outcome);
+        Assert.Equal(11, result.Score);
+        Assert.Equal(2, game.WrongChecks.Count);
+    }
+
+    [Fact]
+    public void Giving_up_reveals_and_costs_five_points_per_atom_not_found()
     {
         var game = new GameSession(TwoAtoms);
         game.ToggleGuess(new Cell(3, 0));
         game.ToggleGuess(new Cell(0, 7));
+        game.Check();                                     // 5: one wrong atom
 
-        var result = game.Check();
+        var result = game.GiveUp();
 
-        Assert.Equal(GameOutcome.Failed, result.Outcome);
-        Assert.Equal(GameSession.MissedAtomCost, result.Score);
+        Assert.Equal(GameOutcome.GaveUp, result.Outcome);
+        Assert.Equal(GameSession.WrongAtomCost + GameSession.MissedAtomCost, result.Score);
+        Assert.Equal([new Cell(3, 0)], result.Correct);
         Assert.Equal([new Cell(0, 7)], result.Wrong);
         Assert.Equal([new Cell(5, 5)], result.Missed);
     }

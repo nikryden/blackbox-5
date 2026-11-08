@@ -5,24 +5,26 @@ namespace BlackBox\Server\Game;
 
 /**
  * Replays a finished game to calculate its score on the server, using the same rules as
- * BlackBox.Core.GameSession: hit or reflection 1 point, detour 2, each atom not found 5.
- * A port can only be fired while it has no marker (a detour marks both its ends).
+ * BlackBox.Core.GameSession: every ray fired 1 point, every wrong atom at a check 5 (the game goes on),
+ * and 5 per atom not found when the game ends unsolved. A port can only be fired while it has no marker
+ * (a detour marks both its ends).
  */
 final class Scorer
 {
-    public const HIT_COST = 1;
-    public const REFLECTION_COST = 1;
-    public const DETOUR_COST = 2;
+    public const RAY_COST = 1;
+    public const WRONG_ATOM_COST = 5;
     public const MISSED_ATOM_COST = 5;
+    /** 'Failed' (a check that ended the game) only comes from older app versions. */
     public const OUTCOMES = ['Solved', 'Failed', 'TimedOut', 'GaveUp'];
 
     /**
      * @param list<int> $rays ports in the order they were fired
-     * @param list<string> $guesses cell names such as "B2"
-     * @return array{outcome: string, score: int, raysFired: int, missed: int}
+     * @param list<string> $guesses the final guesses, cell names such as "B2"
+     * @param list<list<string>> $checks the guesses of every check that had wrong atoms
+     * @return array{outcome: string, score: int, raysFired: int, missed: int, wrongAtoms: int}
      * @throws ScoreRejected when the play could not have happened
      */
-    public static function evaluate(Layout $layout, array $rays, array $guesses, string $claimedOutcome): array
+    public static function evaluate(Layout $layout, array $rays, array $guesses, string $claimedOutcome, array $checks = []): array
     {
         if (!in_array($claimedOutcome, self::OUTCOMES, true)) {
             throw new ScoreRejected('outcome', 'Unknown outcome.');
@@ -41,24 +43,24 @@ final class Scorer
             $marked[$port] = true;
             if ($ray['outcome'] === RayTracer::DETOUR) {
                 $marked[$ray['exit']] = true;
-                $rayScore += self::DETOUR_COST;
-            } else {
-                $rayScore += $ray['outcome'] === RayTracer::HIT ? self::HIT_COST : self::REFLECTION_COST;
             }
+            $rayScore += self::RAY_COST;
         }
 
-        $cells = [];
-        foreach ($guesses as $name) {
-            $cell = Layout::parseCell($name);
-            if ($cell === null) {
-                throw new ScoreRejected('guesses', "'$name' is not a cell (A1-H8).");
+        $wrongAtoms = 0;
+        foreach ($checks as $i => $check) {
+            $checked = self::cells($check, 'checks');
+            if (count($checked) !== $layout->count()) {
+                throw new ScoreRejected('checks', 'A check has one guess per atom.');
             }
-            $key = Layout::cellName(...$cell);
-            if (isset($cells[$key])) {
-                throw new ScoreRejected('guesses', "Cell $key is guessed twice.");
+            $wrong = count(array_filter($checked, fn($c) => !$layout->contains(...$c)));
+            if ($wrong === 0) {
+                throw new ScoreRejected('checks', 'Check ' . ($i + 1) . ' was right, so the game would have ended there.');
             }
-            $cells[$key] = $cell;
+            $wrongAtoms += $wrong;
         }
+
+        $cells = self::cells($guesses, 'guesses');
         if (count($cells) > $layout->count()) {
             throw new ScoreRejected('guesses', 'More guesses than atoms.');
         }
@@ -83,9 +85,31 @@ final class Scorer
 
         return [
             'outcome' => $outcome,
-            'score' => $rayScore + self::MISSED_ATOM_COST * $missed,
+            'score' => $rayScore + self::WRONG_ATOM_COST * $wrongAtoms + self::MISSED_ATOM_COST * $missed,
             'raysFired' => count($rays),
             'missed' => $missed,
+            'wrongAtoms' => $wrongAtoms,
         ];
+    }
+
+    /**
+     * @param list<mixed> $names cell names such as "B2"
+     * @return array<string, array{int, int}> cell name => (col, row)
+     */
+    private static function cells(array $names, string $field): array
+    {
+        $cells = [];
+        foreach ($names as $name) {
+            $cell = is_string($name) ? Layout::parseCell($name) : null;
+            if ($cell === null) {
+                throw new ScoreRejected($field, "'" . (is_scalar($name) ? $name : '?') . "' is not a cell (A1-H8).");
+            }
+            $key = Layout::cellName(...$cell);
+            if (isset($cells[$key])) {
+                throw new ScoreRejected($field, "Cell $key is guessed twice.");
+            }
+            $cells[$key] = $cell;
+        }
+        return $cells;
     }
 }

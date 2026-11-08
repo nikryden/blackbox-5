@@ -44,13 +44,13 @@ export class OnlineService extends EventTarget {
      * A play was finished: share it (and its game, if the server doesn't have it yet).
      * Like the app, random games stay in this browser unless the same game is already online.
      */
-    scoreFinished(game, play, rays, guesses) {
+    scoreFinished(game, play, rays, guesses, checks = []) {
         if (!this.isSignedIn || (game.origin === GameOrigin.Random && !game.onServer)) return;
         this.#queueGame(game);
         this.#push({
             kind: 'score', code: game.code, scoreId: play.scoreId,
             body: {
-                scoreId: play.scoreId, outcome: play.outcome, rays, guesses, gameTimeMs: Math.max(1, Math.round(play.durationMs)),
+                scoreId: play.scoreId, outcome: play.outcome, rays, guesses, checks, gameTimeMs: Math.max(1, Math.round(play.durationMs)),
                 timeLimitSeconds: play.timeLimitMs != null ? Math.round(play.timeLimitMs / 1000) : null,
                 playedAt: play.playedAt, score: play.score,
             },

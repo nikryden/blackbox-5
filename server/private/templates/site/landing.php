@@ -114,12 +114,13 @@ $showNumbers = $numbers !== null && (int)$numbers['plays'] >= 100; // small numb
                 <article class="step">
                     <div class="step-art"><span class="legend-dot detour">1</span><span class="legend-dot detour">1</span></div>
                     <h3>Detour</h3>
-                    <p>The ray came out somewhere else. Both ends get the same number and colour. Costs 2 points.</p>
+                    <p>The ray came out somewhere else. Both ends get the same number and colour. Costs 1 point.</p>
                 </article>
             </div>
             <p class="rule">
                 An atom diagonally ahead turns a ray 90° away from it. When you think you know where every atom is,
-                mark them and check. Each atom you miss costs 5 points. <strong>Lowest score wins.</strong>
+                mark them and check. Each atom in the wrong place costs 5 points, and you keep looking: the answer is
+                only shown when every atom is right. <strong>Lowest score wins.</strong>
             </p>
             <p class="center"><a class="btn" href="<?= e($base) ?>/guide">Try the interactive guide</a></p>
         </div>

@@ -5,7 +5,7 @@ use function BlackBox\Server\e;
 if ($pages > 1):
     $query = $_GET;
     $link = function (int $p) use ($query): string {
-        $query['page'] = $p;
+        $query['page'] = (string)$p; // a string, or the is_string filter below drops it
         return '?' . http_build_query(array_filter($query, 'is_string'));
     };
 ?>

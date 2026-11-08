@@ -362,9 +362,11 @@ public sealed record GameInfo(
 
 public sealed record GamePage(List<GameInfo> Items, int Page, int PageSize, int Total);
 
+/// <param name="Checks">The guesses of every check that had wrong atoms; the server adds 5 points per wrong atom.</param>
 public sealed record ScoreRequest(
     Guid ScoreId, Guid PlayerId, string Outcome, IReadOnlyList<int> Rays, IReadOnlyList<string> Guesses,
-    int GameTimeMs, int? TimeLimitSeconds, DateTimeOffset PlayedAt, int? Score);
+    int GameTimeMs, int? TimeLimitSeconds, DateTimeOffset PlayedAt, int? Score,
+    IReadOnlyList<IReadOnlyList<string>>? Checks = null);
 
 public sealed record ScoreInfo(
     long Id, Guid ScoreId, int? Rank, string GameCode, Guid PlayerId, string? PlayerName, string Outcome, int Score,

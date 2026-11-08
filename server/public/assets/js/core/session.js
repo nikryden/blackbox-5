@@ -1,5 +1,6 @@
-// Port of src/BlackBox.Core/GameSession.cs: one play-through of a layout. Lower scores are better:
-// hit or reflection costs 1, a detour costs 2 (two ports revealed), each atom not found costs 5.
+// Port of src/BlackBox.Core/GameSession.cs: one play-through of a layout. Lower scores are better: every ray fired
+// (a clue) costs 1, every wrong atom at a check costs 5 and the game goes on, and a game that ends unsolved
+// (time out, give up) adds 5 per atom not found. A wrong check only says how many atoms were wrong, never which.
 import { cellIndex, cellFromIndex, cellName, contains } from './board.js';
 import { MIN_ATOMS } from './layout.js';
 import { RayOutcome, trace } from './raytracer.js';
@@ -7,15 +8,15 @@ import { RayOutcome, trace } from './raytracer.js';
 export const GameOutcome = Object.freeze({ Solved: 'Solved', Failed: 'Failed', TimedOut: 'TimedOut', GaveUp: 'GaveUp' });
 export const MarkerKind = Object.freeze({ Hit: 'Hit', Reflection: 'Reflection', Detour: 'Detour' });
 
-export const HIT_COST = 1;
-export const REFLECTION_COST = 1;
-export const DETOUR_COST = 2;
+export const RAY_COST = 1;
+export const WRONG_ATOM_COST = 5;
 export const MISSED_ATOM_COST = 5;
 
 export class GameSession {
     #markers = new Map();     // port number -> { port, kind, detourNumber }
     #guesses = new Set();     // cell indexes
     #firedPorts = [];
+    #wrongChecks = [];        // cell index arrays, one per check with wrong atoms
     #finalDurationMs = null;
     #detourCount = 0;
     #start;
@@ -34,6 +35,7 @@ export class GameSession {
         this.#now = now;
         this.#start = now();
         this.rayScore = 0;
+        this.penaltyScore = 0;
         this.raysFired = 0;
         this.result = null;
     }
@@ -44,6 +46,10 @@ export class GameSession {
     /** Ports in the order they were fired (the online service replays them to check the score). */
     get firedPorts() { return this.#firedPorts; }
     get isOver() { return this.result !== null; }
+    /** The score so far. */
+    get score() { return this.rayScore + this.penaltyScore; }
+    /** The guesses of every check that had wrong atoms, as cell names (the online service replays them). */
+    wrongCheckNames() { return this.#wrongChecks.map((check) => check.map((i) => cellName(cellFromIndex(i)))); }
 
     get elapsedMs() {
         if (this.#finalDurationMs !== null) return this.#finalDurationMs;
@@ -64,21 +70,19 @@ export class GameSession {
         if (this.updateClock() || !this.canFire(port)) return null;
         const ray = trace(this.layout, port);
         this.raysFired++;
+        this.rayScore += RAY_COST;
         this.#firedPorts.push(port);
         switch (ray.outcome) {
             case RayOutcome.Hit:
                 this.#markers.set(port, { port, kind: MarkerKind.Hit, detourNumber: 0 });
-                this.rayScore += HIT_COST;
                 break;
             case RayOutcome.Reflection:
                 this.#markers.set(port, { port, kind: MarkerKind.Reflection, detourNumber: 0 });
-                this.rayScore += REFLECTION_COST;
                 break;
             default:
                 this.#detourCount++;
                 this.#markers.set(port, { port, kind: MarkerKind.Detour, detourNumber: this.#detourCount });
                 this.#markers.set(ray.exit, { port: ray.exit, kind: MarkerKind.Detour, detourNumber: this.#detourCount });
-                this.rayScore += DETOUR_COST;
         }
         return ray;
     }
@@ -95,15 +99,26 @@ export class GameSession {
         return true;
     }
 
+    /** True when every atom has a guess and the guesses changed since the last wrong check. */
     get canCheck() {
-        return !this.isOver && this.#guesses.size === this.layout.count;
+        if (this.isOver || this.#guesses.size !== this.layout.count) return false;
+        const last = this.#wrongChecks.at(-1);
+        return !last || last.some((i) => !this.#guesses.has(i));
     }
 
-    /** Ends the game and scores the guesses. */
+    /**
+     * Checks the guesses. All right: the game is solved and over. Otherwise each wrong atom costs WRONG_ATOM_COST
+     * and the game goes on. Returns { wrongCount, penalty, result } (result is null while the game goes on).
+     */
     check() {
-        if (this.updateClock()) return this.result;
-        if (!this.canCheck) throw new Error('Place one guess per atom before checking.');
-        return this.#end(null);
+        if (this.updateClock()) return { wrongCount: 0, penalty: 0, result: this.result };
+        if (!this.canCheck) throw new Error('Place one guess per atom, and change them after a wrong check, before checking.');
+        const wrongCount = [...this.#guesses].filter((i) => !this.layout.contains(cellFromIndex(i))).length;
+        if (wrongCount === 0) return { wrongCount: 0, penalty: 0, result: this.#end(GameOutcome.Solved) };
+        const penalty = WRONG_ATOM_COST * wrongCount;
+        this.penaltyScore += penalty;
+        this.#wrongChecks.push([...this.#guesses].sort((a, b) => a - b));
+        return { wrongCount, penalty, result: null };
     }
 
     giveUp() {
@@ -125,14 +140,13 @@ export class GameSession {
         return [...this.#guesses].map((i) => cellName(cellFromIndex(i)));
     }
 
-    #end(forcedOutcome) {
+    #end(outcome) {
         this.#finalDurationMs = Math.round(this.elapsedMs);
         const guesses = [...this.#guesses].map(cellFromIndex);
         const correct = guesses.filter((c) => this.layout.contains(c));
         const wrong = guesses.filter((c) => !this.layout.contains(c));
         const missed = this.layout.atoms.filter((a) => !this.#guesses.has(cellIndex(a)));
-        const outcome = forcedOutcome ?? (missed.length === 0 ? GameOutcome.Solved : GameOutcome.Failed);
-        const score = this.rayScore + MISSED_ATOM_COST * missed.length;
+        const score = this.score + MISSED_ATOM_COST * missed.length;
         this.result = {
             outcome,
             score,
