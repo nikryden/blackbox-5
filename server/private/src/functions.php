@@ -9,6 +9,30 @@ function e(string|int|float|null $value): string
     return htmlspecialchars((string)$value, ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML5, 'UTF-8');
 }
 
+/**
+ * Address of a stylesheet or script in public/assets, with a version that changes whenever a file there changes:
+ * asset('/base', 'js/app.js') -> /base/assets/v1731071337/js/app.js. .htaccess serves /assets/v<n>/x as /assets/x.
+ * A new upload is then a new address, so no browser or cache keeps an old app.css with new JavaScript.
+ * The scripts' own imports are relative, so they get the same version.
+ */
+function asset(string $base, string $path): string
+{
+    static $version = null;
+    if ($version === null) {
+        $version = 0;
+        $dir = defined('BLACKBOX_PUBLIC') ? BLACKBOX_PUBLIC . '/assets' : (getenv('BLACKBOX_PUBLIC') ?: '') . '/assets';
+        if (is_dir($dir)) {
+            $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS));
+            foreach ($files as $file) {
+                if (preg_match('/\.(css|js)$/i', $file->getFilename()) === 1) {
+                    $version = max($version, $file->getMTime());
+                }
+            }
+        }
+    }
+    return $base . ($version > 0 ? "/assets/v$version/" : '/assets/') . $path;
+}
+
 /** Current UTC time as a DATETIME(3) string. */
 function now(): string
 {

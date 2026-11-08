@@ -1,5 +1,6 @@
 <?php
 /** Layout for sign-in pages. @var string $base @var string $content @var string $title @var array|null $flash */
+use function BlackBox\Server\asset;
 use function BlackBox\Server\e;
 ?><!doctype html>
 <html lang="en">
@@ -8,10 +9,10 @@ use function BlackBox\Server\e;
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex, nofollow">
     <title><?= e($title) ?> · BlackBox admin</title>
-    <link rel="stylesheet" href="<?= e($base) ?>/assets/site.css">
+    <link rel="stylesheet" href="<?= e(asset($base, 'site.css')) ?>">
     <link rel="icon" href="<?= e($base) ?>/assets/favicon.svg" type="image/svg+xml">
-    <script src="<?= e($base) ?>/assets/qrcode.min.js" defer></script>
-    <script src="<?= e($base) ?>/assets/admin.js" defer></script>
+    <script src="<?= e(asset($base, 'qrcode.min.js')) ?>" defer></script>
+    <script src="<?= e(asset($base, 'admin.js')) ?>" defer></script>
 </head>
 <body class="bare">
 <main class="auth card">

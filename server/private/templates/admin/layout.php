@@ -3,6 +3,7 @@
  * Layout for signed-in admin pages.
  * @var string $base @var string $content @var string $title @var array|null $flash @var array $me @var string $csrf @var int $pendingCount
  */
+use function BlackBox\Server\asset;
 use function BlackBox\Server\e;
 
 $nav = ['' => 'Dashboard', '/users' => 'Users', '/apps' => 'Apps', '/players' => 'Players', '/games' => 'Games', '/admins' => 'Admins', '/audit' => 'Audit log', '/settings' => 'Settings'];
@@ -14,9 +15,9 @@ $current = rtrim(parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH) ?: '', '
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex, nofollow">
     <title><?= e($title) ?> · BlackBox admin</title>
-    <link rel="stylesheet" href="<?= e($base) ?>/assets/site.css">
+    <link rel="stylesheet" href="<?= e(asset($base, 'site.css')) ?>">
     <link rel="icon" href="<?= e($base) ?>/assets/favicon.svg" type="image/svg+xml">
-    <script src="<?= e($base) ?>/assets/admin.js" defer></script>
+    <script src="<?= e(asset($base, 'admin.js')) ?>" defer></script>
 </head>
 <body>
 <header class="topbar">
