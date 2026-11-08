@@ -21,7 +21,7 @@ use BlackBox\Server\View;
 final class Site
 {
     /** Paths of the game pages (the JavaScript router knows them too, in app.js). */
-    private const PAGES = ['/play', '/play/game', '/play/{code}', '/editor', '/editor/{id}', '/library', '/library/{id}', '/leaderboards', '/settings'];
+    private const PAGES = ['/play', '/play/game', '/play/{code}', '/editor', '/editor/{id}', '/library', '/library/{id}', '/leaderboards', '/settings', '/guide'];
 
     public function __construct(
         private readonly Db $db,

@@ -85,6 +85,17 @@ export function createBoard({ onFire = () => {}, onCell = () => {} } = {}) {
             for (const port of ports.values()) port.disabled = !enabled;
         },
 
+        /** The port the how-to-play guide asks for (it pulses); null for none. */
+        setTarget(number) {
+            for (const [n, port] of ports) port.classList.toggle('target', n === number);
+        },
+
+        /** Highlights the cells a ray went through (empty to clear). */
+        showPath(path) {
+            const on = new Set(path.map(cellIndex));
+            for (const [i, el] of cells) el.classList.toggle('path', on.has(i));
+        },
+
         /** @param {number} index cell index @param {''|'guess'|'atom'|'correct'|'wrong'|'missed'} state */
         setCell(index, state, enabled = true) {
             const el = cells.get(index);

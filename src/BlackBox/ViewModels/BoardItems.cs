@@ -43,6 +43,10 @@ public sealed partial class PortItem : BoardItem
 
     partial void OnIsEnabledChanged(bool value) => FireCommand.NotifyCanExecuteChanged();
 
+    /// <summary>The port the how-to-play guide asks the player to click (it pulses).</summary>
+    [ObservableProperty]
+    public partial bool IsTarget { get; set; }
+
     public bool IsUsed => Kind is not null;
 
     public string AutomationName => $"Port {Number}";
@@ -105,6 +109,10 @@ public sealed partial class CellItem : BoardItem
     public partial bool IsEnabled { get; set; } = true;
 
     partial void OnIsEnabledChanged(bool value) => ClickCommand.NotifyCanExecuteChanged();
+
+    /// <summary>The last ray went through this cell (shown in the how-to-play guide).</summary>
+    [ObservableProperty]
+    public partial bool IsOnPath { get; set; }
 
     public string ToolTip => Cell.ToString();
 
@@ -170,6 +178,16 @@ public sealed class BoardModel
             {
                 port.SetMarker(null);
             }
+        }
+    }
+
+    /// <summary>Highlights the cells a ray went through (empty to clear).</summary>
+    public void ShowPath(IEnumerable<Cell> path)
+    {
+        var on = path.ToHashSet();
+        foreach (var (cell, item) in Cells)
+        {
+            item.IsOnPath = on.Contains(cell);
         }
     }
 

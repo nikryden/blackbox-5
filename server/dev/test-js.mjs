@@ -11,6 +11,7 @@ const { Layout } = await core('layout.js');
 const { trace } = await core('raytracer.js');
 const { GameSession, GameOutcome, traceAll } = await core('session.js');
 const { cellName, parseCell, portFromOutside, outside, edgeCell } = await core('board.js');
+const guide = await core('guide.js');
 const { Library } = await import(join(server, 'public/assets/js/library.js'));
 const fixtures = JSON.parse(readFileSync(join(server, 'private/tests/fixtures.json'), 'utf8'));
 
@@ -140,6 +141,17 @@ test('library: merging an online download keeps own plays once', () => {
     same(1, result.playsAdded, 'own play recognised');
     same(2, game.plays.length);
     check(game.onServer, 'on server');
+});
+
+test('guide: every ray step shows the outcome it explains', () => {
+    const { GUIDE_STEPS, GuideStepKind } = guide;
+    for (const step of GUIDE_STEPS.filter((s) => s.kind === GuideStepKind.Ray)) {
+        const ray = trace(step.layout, step.targetPort);
+        same(step.expected, ray.outcome, step.title);
+        check(step.text.includes(`port ${step.targetPort}`), `${step.title}: text names the port`);
+        if (ray.exit && ray.exit !== step.targetPort) check(step.done.includes(`port ${ray.exit}`), `${step.title}: names the exit`);
+    }
+    same(GuideStepKind.Finish, GUIDE_STEPS.at(-1).kind);
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

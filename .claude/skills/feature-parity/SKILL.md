@@ -50,6 +50,7 @@ Never change only one: the server would then reject honest scores.
 | `ViewModels/GameViewModel.cs`, `Views/GameView.xaml` | `views/game.js` |
 | `ViewModels/EditorViewModel.cs`, `Views/EditorView.xaml` | `views/editor.js` |
 | `ViewModels/LibraryViewModel.cs`, `Views/LibraryView.xaml` | `views/library.js` |
+| `ViewModels/GuideViewModel.cs`, `Views/GuideView.xaml`, steps in `Core/Guide.cs` | `views/guide.js`, steps in `core/guide.js` |
 | `ViewModels/LeaderboardsViewModel.cs`, `Views/LeaderboardsView.xaml` | `views/leaderboards.js` |
 | `ViewModels/SettingsViewModel.cs`, `Views/SettingsView.xaml` | `views/settings.js` (account pages: `server/private/templates/account/*`) |
 | `ViewModels/BoardItems.cs`, `Themes/Board.xaml` | `board-view.js`, board part of `assets/app.css` |

@@ -7,6 +7,7 @@ import { OnlineService } from './online.js';
 import { confirm, h, icon, toast } from './ui.js';
 import { editorPage } from './views/editor.js';
 import { gamePage } from './views/game.js';
+import { guidePage } from './views/guide.js';
 import { homePage } from './views/home.js';
 import { leaderboardsPage } from './views/leaderboards.js';
 import { libraryPage } from './views/library.js';
@@ -66,6 +67,7 @@ const routes = [
     [/^\/library\/([0-9a-f-]{36})$/, (id) => libraryPage(app, library.find(id))],
     [/^\/leaderboards$/, () => leaderboardsPage(app, new URLSearchParams(location.search).get('online') !== '0')],
     [/^\/settings$/, () => settingsPage(app)],
+    [/^\/guide$/, () => guidePage(app)],
 ];
 
 function timeFromSettings() {
