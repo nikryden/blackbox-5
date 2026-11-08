@@ -1,6 +1,7 @@
 <?php
 // Local development only (docker-compose.yml). Never use these values on a real server.
 return [
+    'site_url' => 'http://localhost:8088',
     'base_path' => '',
     'require_https' => false,
     'db' => [

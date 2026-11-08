@@ -46,6 +46,20 @@ final class Session
         return $this->started;
     }
 
+    /** Starts the session only if the browser already has its cookie (no cookie for anonymous visitors). */
+    public function resume(Request $request): bool
+    {
+        if (!$this->started && isset($_COOKIE[$this->cookieName($request)])) {
+            $this->start($request);
+        }
+        return $this->started;
+    }
+
+    private function cookieName(Request $request): string
+    {
+        return $request->https ? '__Host-' . $this->name : $this->name;
+    }
+
     public function start(Request $request): void
     {
         if ($this->started) {
@@ -59,7 +73,7 @@ final class Session
         if ($this->savePath !== '' && (is_dir($this->savePath) || @mkdir($this->savePath, 0700, true)) && is_writable($this->savePath)) {
             session_save_path($this->savePath);
         }
-        session_name($request->https ? '__Host-' . $this->name : $this->name);
+        session_name($this->cookieName($request));
         session_set_cookie_params([
             'lifetime' => $this->cookieLifetime,
             // __Host- cookies must use path "/"; otherwise keep the cookie to its own pages.

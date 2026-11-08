@@ -145,6 +145,7 @@ final class SetupPage
 
         // 5. config.php (last: once it exists, this page is locked).
         $config = ConfigWriter::text([
+            'site_url' => ($this->https ? 'https://' : 'http://') . ($_SERVER['SERVER_NAME'] ?? 'localhost') . $this->base,
             'base_path' => $this->base,
             'require_https' => $this->https,
             'db' => ['dsn' => $dsn, 'user' => $in['db_user'], 'password' => $dbPassword],

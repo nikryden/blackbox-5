@@ -118,7 +118,7 @@ final class Browser
 {
     public CookieJar $jar;
 
-    public function __construct(private readonly string $base)
+    public function __construct(public readonly string $base)
     {
         $this->jar = new CookieJar();
     }
@@ -515,4 +515,7 @@ function runApiTests(string $base): void
         same('nosniff', $headers['x-content-type-options'] ?? null);
         same('no-store', $headers['cache-control'] ?? null);
     });
+
+    require_once __DIR__ . '/accounts.php';
+    runAccountTests($base, $db);
 }

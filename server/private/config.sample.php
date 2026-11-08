@@ -3,6 +3,9 @@
 // To configure by hand instead: copy this to config.php (same folder, never inside the web folder) and fill it in.
 // Generate secret_key with:  php -r "echo base64_encode(random_bytes(32)), PHP_EOL;"
 return [
+    // The public address of the site (used in e-mail links).
+    'site_url' => 'https://blackbox5.nrc-gbg.se',
+
     // URL path of the site: '' when it is the root of its own domain (https://blackbox5.nrc-gbg.se).
     'base_path' => '',
 

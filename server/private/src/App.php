@@ -3,6 +3,10 @@ declare(strict_types=1);
 
 namespace BlackBox\Server;
 
+use BlackBox\Server\Account\Account;
+use BlackBox\Server\Account\AccountMail;
+use BlackBox\Server\Account\Users;
+use BlackBox\Server\Account\WebAuth;
 use BlackBox\Server\Admin\Admin;
 use BlackBox\Server\Admin\RedirectException;
 use BlackBox\Server\Api\Api;
@@ -11,7 +15,11 @@ use BlackBox\Server\Http\HttpError;
 use BlackBox\Server\Http\Request;
 use BlackBox\Server\Http\Response;
 use BlackBox\Server\Http\Router;
+use BlackBox\Server\Http\Session;
+use BlackBox\Server\Mail\Mailer;
 use BlackBox\Server\Security\Audit;
+use BlackBox\Server\Security\Crypto;
+use BlackBox\Server\Security\TwoFactor;
 use BlackBox\Server\Security\RateLimiter;
 use BlackBox\Server\Site\Site;
 
@@ -57,9 +65,17 @@ final class App
         $audit = new Audit($db);
         $view = new View($this->root . '/templates', $this->config->basePath());
 
+        $settings = new Settings($db);
+        $users = new Users($db);
+        $sessionPath = (string)$this->config->get('session_path', $this->root . '/sessions');
+        $webAuth = new WebAuth($db, $users, Session::user($this->config->basePath(), $sessionPath), $settings);
+        $mail = new AccountMail(new Mailer((array)$this->config->get('mail', [])), $view, $this->config->siteUrl());
+
         $router = new Router();
         (new Api($db, new ApiAuth($db), $limits, $audit))->routes($router);
         (new Admin($db, $this->config, $limits, $audit, $view))->routes($router);
+        (new Account($db, $this->config, $settings, $users, $webAuth,
+            new TwoFactor($db, new Crypto($this->config->secretKey()), 'users'), $mail, $limits, $audit, $view))->routes($router);
         (new Site($db, $view))->routes($router);
         return $router->dispatch($request);
     }

@@ -38,6 +38,26 @@ final class Config
         return rtrim((string)$this->get('base_path', ''), '/');
     }
 
+    /**
+     * The public address of the site, e.g. https://blackbox5.nrc-gbg.se, for links in e-mails.
+     * Taken from config (site_url), never from the request's Host header (that could be forged).
+     */
+    public function siteUrl(): string
+    {
+        $url = rtrim((string)$this->get('site_url', ''), '/');
+        if ($url === '') {
+            $host = (string)($_SERVER['SERVER_NAME'] ?? 'localhost');
+            $url = ($this->get('require_https', true) ? 'https://' : 'http://') . $host . $this->basePath();
+        }
+        return $url;
+    }
+
+    /** @return array<string, mixed> */
+    public function all(): array
+    {
+        return $this->values;
+    }
+
     public function debug(): bool
     {
         return (bool)$this->get('debug', false);
