@@ -19,6 +19,11 @@ public partial class EditorView : UserControl
     public EditorView() => InitializeComponent();
 }
 
+public partial class GuideView : UserControl
+{
+    public GuideView() => InitializeComponent();
+}
+
 public partial class SettingsView : UserControl
 {
     public SettingsView() => InitializeComponent();

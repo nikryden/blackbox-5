@@ -23,6 +23,9 @@
     <SolidColorBrush x:Key="WrongBrush" Color="#FFE5484D" />
     <SolidColorBrush x:Key="MissedBrush" Color="#FFF5B83D" />
     <SolidColorBrush x:Key="MutedTextBrush" Color="#FF8B95A7" />
+    <!-- How-to-play guide: the cells a ray went through -->
+    <SolidColorBrush x:Key="PathBrush" Color="#FF16302C" />
+    <SolidColorBrush x:Key="PathStrokeBrush" Color="#FF1FA597" />
 
     <RadialGradientBrush x:Key="AtomBrush" GradientOrigin="0.35,0.3" Center="0.4,0.35" RadiusX="0.7" RadiusY="0.7">
         <GradientStop Color="#FFB8FFF6" Offset="0" />
@@ -80,6 +83,10 @@
                             <Setter TargetName="Bg" Property="Background" Value="{StaticResource CellBrush}" />
                             <Setter Property="Cursor" Value="Arrow" />
                         </Trigger>
+                        <DataTrigger Binding="{Binding IsOnPath}" Value="True">
+                            <Setter TargetName="Bg" Property="Background" Value="{StaticResource PathBrush}" />
+                            <Setter TargetName="Bg" Property="BorderBrush" Value="{StaticResource PathStrokeBrush}" />
+                        </DataTrigger>
                         <DataTrigger Binding="{Binding State}" Value="{x:Static vm:CellState.Guess}">
                             <Setter TargetName="Atom" Property="Visibility" Value="Visible" />
                         </DataTrigger>
@@ -117,6 +124,8 @@
             <Button.Template>
                 <ControlTemplate TargetType="Button">
                     <Grid>
+                        <!-- Pulses around the port the how-to-play guide asks for -->
+                        <Ellipse x:Name="Halo" Margin="1" Fill="{StaticResource AccentBrush}" Opacity="0" Visibility="Collapsed" />
                         <Ellipse x:Name="Disc" Margin="6" Fill="{StaticResource PortBrush}"
                                  Stroke="{StaticResource PortStrokeBrush}" StrokeThickness="1.5" />
                         <TextBlock x:Name="Label" Text="{Binding Label}" FontSize="15" FontWeight="SemiBold"
@@ -133,6 +142,23 @@
                             <Setter TargetName="Disc" Property="Stroke" Value="{StaticResource PortStrokeBrush}" />
                             <Setter TargetName="Label" Property="Foreground" Value="{StaticResource PortTextBrush}" />
                         </Trigger>
+                        <DataTrigger Binding="{Binding IsTarget}" Value="True">
+                            <Setter TargetName="Halo" Property="Visibility" Value="Visible" />
+                            <Setter TargetName="Disc" Property="Stroke" Value="{StaticResource AccentBrush}" />
+                            <Setter TargetName="Disc" Property="StrokeThickness" Value="2.5" />
+                            <Setter TargetName="Label" Property="Foreground" Value="White" />
+                            <DataTrigger.EnterActions>
+                                <BeginStoryboard x:Name="Pulse">
+                                    <Storyboard RepeatBehavior="Forever" AutoReverse="True">
+                                        <DoubleAnimation Storyboard.TargetName="Halo" Storyboard.TargetProperty="Opacity"
+                                                         From="0.1" To="0.55" Duration="0:0:0.7" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </DataTrigger.EnterActions>
+                            <DataTrigger.ExitActions>
+                                <StopStoryboard BeginStoryboardName="Pulse" />
+                            </DataTrigger.ExitActions>
+                        </DataTrigger>
                         <DataTrigger Binding="{Binding Kind}" Value="{x:Static core:MarkerKind.Hit}">
                             <Setter TargetName="Disc" Property="Fill" Value="{StaticResource HitBrush}" />
                             <Setter TargetName="Disc" Property="Stroke" Value="{StaticResource HitBrush}" />

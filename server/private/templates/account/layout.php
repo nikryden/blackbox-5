@@ -2,6 +2,7 @@
 /** Account pages: same look as the game (app.css).
  * @var string $base @var string $content @var string $title @var string $csrf @var array{string,string}|null $flash
  * @var array<string,mixed>|null $user */
+use function BlackBox\Server\asset;
 use function BlackBox\Server\e;
 ?><!doctype html>
 <html lang="en">
@@ -10,10 +11,10 @@ use function BlackBox\Server\e;
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex">
     <title><?= e($title ?? 'Account') ?> · BlackBox</title>
-    <link rel="stylesheet" href="<?= e($base) ?>/assets/app.css">
+    <link rel="stylesheet" href="<?= e(asset($base, 'app.css')) ?>">
     <link rel="icon" href="<?= e($base) ?>/assets/favicon.svg" type="image/svg+xml">
-    <script src="<?= e($base) ?>/assets/qrcode.min.js" defer></script>
-    <script src="<?= e($base) ?>/assets/account.js" defer></script>
+    <script src="<?= e(asset($base, 'qrcode.min.js')) ?>" defer></script>
+    <script src="<?= e(asset($base, 'account.js')) ?>" defer></script>
 </head>
 <body>
 <?php if ($user): ?>

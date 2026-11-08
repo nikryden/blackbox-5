@@ -20,7 +20,8 @@ export function homePage(app) {
             field('Atoms', select(ATOM_COUNTS.map((n) => ({ label: String(n), value: n })), atoms, (v) => { atoms = v; s.randomAtomCount = v; app.save(); }, { 'aria-label': 'Atoms' })),
             field('Time mode', select(TIME_OPTIONS, minutes, (v) => { minutes = v; s.timeLimitMinutes = v; app.save(); }, { 'aria-label': 'Time mode' }))),
         button('Play', playRandom, 'accent big block', { class: 'mt16' }),
-        h('p.muted.small.mt10', 'Finished random games are saved in your library so you can replay them.'));
+        h('p.muted.small.mt10', 'Finished random games are saved in your library so you can replay them.'),
+        h('a.guide-link', { href: app.url('/guide'), 'data-link': '' }, 'New to BlackBox? Learn how to play ›'));
 
     const menu = h('div.menu-grid',
         h('a.btn', { href: app.url('/library'), 'data-link': '' }, 'Game library'),
@@ -90,7 +91,8 @@ export function homePage(app) {
 
     const legend = (cls, label, text) => h('div.legend', h(`span.legend-dot.${cls}`, label), h('span.muted', text));
     const rules = h('section.card',
-        h('h2.section-title', 'How rays behave'),
+        h('div.row.head-row', h('h2.section-title.grow.m0', 'How rays behave'),
+            h('a.btn.link.small', { href: app.url('/guide'), 'data-link': '' }, 'Interactive guide')),
         legend('hit', 'H', 'Hit: the ray ran straight into an atom. Costs 1 point.'),
         legend('reflection', 'R', 'Reflection: the ray came back where it entered. Costs 1 point.'),
         legend('detour', '1', 'Detour: the ray came out somewhere else. Both ends get the same number and colour. Costs 2 points.'),

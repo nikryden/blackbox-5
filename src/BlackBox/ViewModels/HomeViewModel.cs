@@ -78,6 +78,9 @@ public sealed partial class HomeViewModel : PageViewModel
     [RelayCommand]
     private void OpenLeaderboards() => _main.ShowLeaderboards();
 
+    [RelayCommand]
+    private void OpenGuide() => _main.ShowGuide();
+
     // ----- players -----
 
     public IReadOnlyList<string> Players => _main.Library.Players.ToList();

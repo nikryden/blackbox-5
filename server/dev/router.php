@@ -24,6 +24,8 @@ if ($path === '/setup.php') {
     return true;
 }
 
+// Versioned addresses of styles and scripts, like .htaccess: /assets/v<n>/x is /assets/x.
+$path = preg_replace('#^/assets/v[0-9]+/#', '/assets/', $path);
 $file = realpath($public . $path);
 $assets = realpath($public . '/assets');
 if ($file !== false && $assets !== false && is_file($file) && str_starts_with($file, $assets)) {

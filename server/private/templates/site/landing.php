@@ -5,6 +5,7 @@
  * @var string $base @var array<string,mixed>|null $user @var bool $accounts @var bool $registrationOpen
  * @var array<string,mixed>|null $numbers @var list<array<string,mixed>> $top @var string $year
  */
+use function BlackBox\Server\asset;
 use function BlackBox\Server\e;
 
 $img = static fn(string $name) => e($base) . '/assets/landing/' . $name;
@@ -23,8 +24,8 @@ $showNumbers = $numbers !== null && (int)$numbers['plays'] >= 100; // small numb
     <meta property="og:description" content="A free deduction puzzle. Fire rays into the box, read the rim, find the atoms. Play in your browser, climb the leaderboards.">
     <meta property="og:image" content="<?= $img('og.png') ?>">
     <meta name="theme-color" content="#0d1117">
-    <link rel="stylesheet" href="<?= e($base) ?>/assets/app.css">
-    <link rel="stylesheet" href="<?= e($base) ?>/assets/landing.css">
+    <link rel="stylesheet" href="<?= e(asset($base, 'app.css')) ?>">
+    <link rel="stylesheet" href="<?= e(asset($base, 'landing.css')) ?>">
     <link rel="icon" href="<?= e($base) ?>/assets/favicon.svg" type="image/svg+xml">
 </head>
 <body class="landing">
@@ -120,6 +121,7 @@ $showNumbers = $numbers !== null && (int)$numbers['plays'] >= 100; // small numb
                 An atom diagonally ahead turns a ray 90° away from it. When you think you know where every atom is,
                 mark them and check. Each atom you miss costs 5 points. <strong>Lowest score wins.</strong>
             </p>
+            <p class="center"><a class="btn" href="<?= e($base) ?>/guide">Try the interactive guide</a></p>
         </div>
     </section>
 

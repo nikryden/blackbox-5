@@ -18,6 +18,7 @@ What each BlackBox client can do. Keep this up to date when a feature changes in
 | Rename the game, copy its code, play again, new random game | ✓ | ✓ | |
 | Leaving a started game counts as giving up | ✓ | ✓ | Web: also when the tab is closed |
 | Play a game code | ✓ | ✓ | Web also opens shared links `/play/<code>` |
+| Interactive how-to-play guide: one rule per step with the atom shown, the ray's path lit and the port to click pulsing; a hidden atom to find; a summary | ✓ | ✓ | Steps in `Core/Guide.cs` and `core/guide.js` (tests check they agree). Opened from the home page; web also `/guide` and the front page |
 
 ## Editor and library
 

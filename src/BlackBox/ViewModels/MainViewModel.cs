@@ -112,6 +112,8 @@ public sealed partial class MainViewModel : ObservableObject
 
     public void ShowEditor(SavedGame? edit = null) => Navigate(new EditorViewModel(this, edit));
 
+    public void ShowGuide() => Navigate(new GuideViewModel(this));
+
     /// <summary>Starts a game. <paramref name="game"/> is null for a new random game (saved when finished).</summary>
     public void Play(Layout layout, SavedGame? game, TimeSpan? timeLimit) =>
         Navigate(new GameViewModel(this, layout, game, timeLimit));

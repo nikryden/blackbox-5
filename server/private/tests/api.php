@@ -433,10 +433,10 @@ function runApiTests(string $base): void
         check(str_contains($landing, 'Find it.') && str_contains($landing, '/assets/landing/hero.png'), 'the front page sells the game');
         check(!str_contains($landing, '<script'), 'the front page needs no JavaScript');
         check(!isset($headers['set-cookie']), 'no cookie on the front page');
-        foreach (['/play', '/play/game', '/leaderboards', '/library', '/settings', '/editor', '/play/' . $play['code']] as $path) {
+        foreach (['/play', '/play/game', '/leaderboards', '/library', '/settings', '/editor', '/guide', '/play/' . $play['code']] as $path) {
             [$status, $page, $headers] = (new Browser($base))->get($path);
             same(200, $status, $path);
-            check(str_contains($page, 'assets/js/app.js') && str_contains($page, 'id="bb-boot"'), "$path is the game");
+            check(preg_match('#/assets/v[0-9]+/js/app\.js#', $page) === 1 && str_contains($page, 'id="bb-boot"'), "$path is the game");
             check(!isset($headers['set-cookie']), "$path sets no cookie for guests");
         }
         check(preg_match('~"musicTracks":\[[^\]]*\.mp3~', $page) === 1, 'music found');
