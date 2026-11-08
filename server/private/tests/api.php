@@ -428,7 +428,12 @@ function runApiTests(string $base): void
             'guesses' => $play['guesses'], 'gameTimeMs' => 30000, 'timeLimitSeconds' => null,
         ])[0]);
         // The web game is one page; its leaderboards read the public API (no sign-in).
-        foreach (['/', '/leaderboards', '/library', '/settings', '/editor', '/play/' . $play['code']] as $path) {
+        [$status, $landing, $headers] = (new Browser($base))->get('/');
+        same(200, $status, 'front page');
+        check(str_contains($landing, 'Find it.') && str_contains($landing, '/assets/landing/hero.png'), 'the front page sells the game');
+        check(!str_contains($landing, '<script'), 'the front page needs no JavaScript');
+        check(!isset($headers['set-cookie']), 'no cookie on the front page');
+        foreach (['/play', '/play/game', '/leaderboards', '/library', '/settings', '/editor', '/play/' . $play['code']] as $path) {
             [$status, $page, $headers] = (new Browser($base))->get($path);
             same(200, $status, $path);
             check(str_contains($page, 'assets/js/app.js') && str_contains($page, 'id="bb-boot"'), "$path is the game");

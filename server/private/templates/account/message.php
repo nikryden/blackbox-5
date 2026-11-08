@@ -6,8 +6,8 @@ $links = [
     'resend' => ['/verify/resend', 'Send a new link'],
     'forgot' => ['/forgot', 'Ask for a new link'],
     'account' => ['/account', 'Back to your account'],
-    'home' => ['/', 'Back to the game'],
-    'closed' => ['/', 'Play without an account'],
+    'home' => ['/play', 'Back to the game'],
+    'closed' => ['/play', 'Play without an account'],
 ];
 [$href, $label] = $links[$next] ?? $links['home'];
 ?>
@@ -19,6 +19,6 @@ $links = [
         <a class="btn accent block" href="<?= e($base . $href) ?>"><?= e($label) ?></a>
     </div>
     <?php if ($next !== 'home' && $next !== 'closed'): ?>
-        <p class="below"><a class="btn link" href="<?= e($base) ?>/">‹ Back to the game</a></p>
+        <p class="below"><a class="btn link" href="<?= e($base) ?>/play">‹ Back to the game</a></p>
     <?php endif; ?>
 </div>

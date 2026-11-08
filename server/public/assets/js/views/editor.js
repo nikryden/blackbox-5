@@ -29,7 +29,7 @@ export function editorPage(app, editing) {
         : null;
 
     const side = h('aside.side',
-        h('a.btn.link.back-link', { href: app.url(editing ? `/library/${editing.id}` : '/'), 'data-link': '' }, '‹ Back'),
+        h('a.btn.link.back-link', { href: app.url(editing ? `/library/${editing.id}` : '/play'), 'data-link': '' }, '‹ Back'),
         h('h1.page-title', editing ? `Edit "${editing.name}"` : 'Create a game'),
         h('p.muted.mt4', 'Click cells to place or remove atoms. The rim shows what each ray would reveal, so you can check the puzzle is fair.'),
         h('section.card.mt16',

@@ -30,7 +30,7 @@ export function leaderboardsPage(app, startOnline) {
     onlineButton.addEventListener('click', () => setMode(true));
     const header = h('div.page-head',
         h('div.grow',
-            h('a.btn.link.back-link', { href: app.url('/'), 'data-link': '' }, '‹ Menu'),
+            h('a.btn.link.back-link', { href: app.url('/play'), 'data-link': '' }, '‹ Menu'),
             h('h1.page-title', 'Leaderboards'), summary),
         h('div.row',
             h('div.segment.big', localButton, onlineButton),

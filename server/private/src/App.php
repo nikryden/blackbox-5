@@ -85,7 +85,7 @@ final class App
         (new AdminSettings($admin, $db, $this->config, $settings, $audit, $this->root))->routes($router);
         $admin->routes($router);
         (new Account($db, $this->config, $settings, $users, $webAuth, $userTwoFactor, $mail, $limits, $audit, $view))->routes($router);
-        (new Site($view, $webAuth, $settings, $this->config->basePath()))->routes($router);
+        (new Site($db, $view, $webAuth, $settings, $this->config->basePath()))->routes($router);
         return $router->dispatch($request);
     }
 

@@ -80,7 +80,7 @@ export function gamePage(app, layout, game, timeLimitMs) {
 
     const side = h('aside.side',
         h('div.row.side-top',
-            h('a.btn.link.back-link.grow-left', { href: app.url('/'), 'data-link': '' }, '‹ Menu'),
+            h('a.btn.link.back-link.grow-left', { href: app.url('/play'), 'data-link': '' }, '‹ Menu'),
             sounds.musicTrackCount > 0 ? [musicToggle, nextTrack] : null,
             soundToggle),
         title,

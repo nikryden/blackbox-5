@@ -4,7 +4,8 @@ The site runs at **https://blackbox5.nrc-gbg.se**:
 
 | URL | What |
 |---|---|
-| `/` | The web game (also `/library`, `/leaderboards`, `/editor`, `/settings`, `/play/<code>`). Leaderboards are public. |
+| `/` | The front page: what BlackBox is, with pictures of the game (`assets/landing/`) |
+| `/play` | The web game (also `/library`, `/leaderboards`, `/editor`, `/settings`, `/play/<code>`). Leaderboards are public. |
 | `/register`, `/login`, `/account` | Player accounts: register (confirmed by e-mail), sign in with 2FA, settings |
 | `/admin` | Admin: users, apps, players, games, settings, audit log (password + 2FA) |
 | `/api/v1` | REST API for the BlackBox app and the web game (see `openapi.yaml`) |
@@ -140,6 +141,9 @@ e-mail the site sends shows up in Mailpit at `http://localhost:8025/`. The stack
 
 The C# app can be tested against it: `BLACKBOX_TEST_SERVER=http://127.0.0.1:8088 BLACKBOX_TEST_LOGIN=<user>
 BLACKBOX_TEST_PASSWORD=<password> dotnet test BlackBox.slnx` (a confirmed account without 2FA).
+
+The front page pictures in `public/assets/landing/` are screenshots of the real game: with the stack running, make
+them again with `dev/make-screenshots.mjs` (the command is at the top of the file).
 
 `dev/make-fixtures.cs` regenerates `private/tests/fixtures.json` from the C# game rules; the PHP and JavaScript
 copies of the rules are tested against it.

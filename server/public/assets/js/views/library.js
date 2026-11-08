@@ -46,7 +46,7 @@ export function libraryPage(app, selectGame) {
     const summary = h('p.muted.m0');
     const header = h('div.page-head',
         h('div.grow',
-            h('a.btn.link.back-link', { href: app.url('/'), 'data-link': '' }, '‹ Menu'),
+            h('a.btn.link.back-link', { href: app.url('/play'), 'data-link': '' }, '‹ Menu'),
             h('h1.page-title', 'Game library'), summary),
         h('div.row',
             online.isSignedIn ? syncBar(app, () => render()) : null,

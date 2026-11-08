@@ -9,7 +9,7 @@ $hidden = '<input type="hidden" name="_csrf" value="' . e($csrf) . '">'
 $stat = static fn(string $label, mixed $value) => '<div><span class="field-label">' . e($label) . '</span><div class="stat-value">' . e($value ?? '–') . '</div></div>';
 ?>
 <div class="page-head">
-    <a class="btn link back-link" href="<?= e($base) ?>/">‹ Menu</a>
+    <a class="btn link back-link" href="<?= e($base) ?>/play">‹ Menu</a>
 </div>
 <div class="page-head">
     <h1 class="page-title">Account</h1>

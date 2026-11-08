@@ -32,7 +32,7 @@ const app = {
     /** Starts a game. game: the saved game, or null for a new random layout. */
     play(layout, game, timeLimitMs) {
         pending = { layout, game, timeLimitMs };
-        navigate('/play');
+        navigate('/play/game');
     },
     playRandom(atomCount, timeLimitMs) {
         app.play(Layout.random(atomCount), null, timeLimitMs);
@@ -45,8 +45,8 @@ let current = null;   // { el, tryLeave?, onLeft? }
 const main = document.getElementById('app');
 
 const routes = [
-    [/^\/$/, () => homePage(app)],
-    [/^\/play$/, () => {
+    [/^\/play$/, () => homePage(app)],
+    [/^\/play\/game$/, () => {
         if (!pending) return null;
         const { layout, game, timeLimitMs } = pending;
         pending = null;
@@ -97,7 +97,7 @@ function render(pathname) {
         }
     }
     if (!page) {
-        history.replaceState(null, '', base + '/');
+        history.replaceState(null, '', base + '/play');
         page = homePage(app);
     }
     current?.onLeft?.();

@@ -64,6 +64,9 @@ Never change only one: the server would then reject honest scores.
 
 All web paths are under `server/public/assets/js/` unless shown otherwise; app paths under `src/BlackBox/`.
 
+The front page (`server/private/templates/site/landing.php`, `assets/landing.css`) describes and shows the game.
+When a feature it mentions changes, update its text, and make its pictures again with `server/dev/make-screenshots.mjs`.
+
 ## Checks
 
 - App: `dotnet build BlackBox.slnx` and `dotnet test BlackBox.slnx`.

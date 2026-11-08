@@ -573,7 +573,8 @@ final class Account
     /** Only paths on this site, so a link can't send people elsewhere after signing in. */
     private function safeNext(string $next): string
     {
-        return preg_match('~^/(?!/)[A-Za-z0-9/_.-]*(\?[A-Za-z0-9=&%_.-]*)?$~', $next) && !str_starts_with($next, '/login') ? $next : '/';
+        $ok = preg_match('~^/(?!/)[A-Za-z0-9/_.-]*(\?[A-Za-z0-9=&%_.-]*)?$~', $next) && !str_starts_with($next, '/login') && $next !== '/';
+        return $ok ? $next : '/play'; // the game menu (/ is the landing page)
     }
 
     private function url(string $path): string

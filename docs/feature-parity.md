@@ -64,6 +64,7 @@ What each BlackBox client can do. Keep this up to date when a feature changes in
 | Dark theme, colours and sizes | ✓ | ✓ | `assets/app.css` uses the XAML brush names |
 | Toast messages | ✓ | ✓ | |
 | Phone-sized screens | — | ✓ | *web only* |
+| Front page that presents the game (`/`) | — | ✓ | *web only*: the app opens on its menu |
 
 ## Backlog
 

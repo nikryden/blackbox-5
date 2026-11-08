@@ -29,5 +29,5 @@ use function BlackBox\Server\e;
         <p class="below small"><a href="<?= e($base) ?>/forgot">Forgot your password?</a></p>
     </div>
     <p class="below muted">New here? <a href="<?= e($base) ?>/register">Create an account</a></p>
-    <p class="below"><a class="btn link" href="<?= e($base) ?>/">‹ Play without signing in</a></p>
+    <p class="below"><a class="btn link" href="<?= e($base) ?>/play">‹ Play without signing in</a></p>
 </div>

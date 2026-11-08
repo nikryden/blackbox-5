@@ -188,7 +188,7 @@ export function settingsPage(app) {
         effectsEl);
 
     const el = h('div.page.settings-page',
-        h('a.btn.link.back-link', { href: app.url('/'), 'data-link': '' }, '‹ Menu'),
+        h('a.btn.link.back-link', { href: app.url('/play'), 'data-link': '' }, '‹ Menu'),
         h('h1.page-title', 'Settings'),
         h('p.muted.mb20', 'Changes are saved automatically.'),
         h('div.stack', playersCard, onlineCard, musicCard, effectsCard));

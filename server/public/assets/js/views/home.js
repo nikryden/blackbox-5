@@ -52,7 +52,7 @@ export function homePage(app) {
             if (!name) return;
             library.addPlayer(name);
             app.save();
-            app.navigate('/', { replace: true, force: true });
+            app.navigate('/play', { replace: true, force: true });
         }, '', { title: 'Add a player', 'aria-label': 'Add player' });
         player = h('section.card.compact',
             h('div.player-card',
@@ -60,7 +60,7 @@ export function homePage(app) {
                 add, settingsLink),
             app.boot.accounts ? h('p.muted.small.mt10',
                 'Playing as a guest: scores stay in this browser. ',
-                h('a', { href: app.url('/login?next=%2F') }, 'Sign in'),
+                h('a', { href: app.url('/login?next=%2Fplay') }, 'Sign in'),
                 app.boot.registrationOpen ? [' or ', h('a', { href: app.url('/register') }, 'create an account')] : null,
                 ' to put them on the online leaderboards.') : null);
     }

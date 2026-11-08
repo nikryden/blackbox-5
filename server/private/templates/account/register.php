@@ -35,5 +35,5 @@ $err = static fn(string $f) => isset($errors[$f]) ? '<span class="field-error">'
         </form>
     </div>
     <p class="below muted">Already have an account? <a href="<?= e($base) ?>/login">Sign in</a></p>
-    <p class="below"><a class="btn link" href="<?= e($base) ?>/">‹ Play without an account</a></p>
+    <p class="below"><a class="btn link" href="<?= e($base) ?>/play">‹ Play without an account</a></p>
 </div>

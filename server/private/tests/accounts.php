@@ -117,7 +117,7 @@ function runAccountTests(string $base, Db $db): void
         check(str_contains($page, 'Wrong username or password'), 'wrong password');
         [$status, , $headers] = $ada->post('/login', ['login' => 'ada@example.com', 'password' => $password, 'next' => '//evil.example/x']);
         same(303, $status);
-        same('/', parse_url($headers['location'], PHP_URL_PATH), 'next to another site is ignored');
+        same('/play', parse_url($headers['location'], PHP_URL_PATH), 'next to another site is ignored: to the game');
         [$status, $page, $headers] = $ada->get('/account');
         same(200, $status);
         check(str_contains($page, 'ada@example.com'), 'account page');

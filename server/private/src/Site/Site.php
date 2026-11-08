@@ -4,6 +4,8 @@ declare(strict_types=1);
 namespace BlackBox\Server\Site;
 
 use BlackBox\Server\Account\WebAuth;
+use BlackBox\Server\Api\Api;
+use BlackBox\Server\Db;
 use BlackBox\Server\Game\Layout;
 use BlackBox\Server\Http\Request;
 use BlackBox\Server\Http\Response;
@@ -12,15 +14,17 @@ use BlackBox\Server\Settings;
 use BlackBox\Server\View;
 
 /**
- * The web game. Every game page is the same shell (templates/site/app.php) that loads the JavaScript in
- * public/assets/js; the leaderboards in it read the public API, so they need no sign-in.
+ * The landing page (/) and the web game. Every game page (/play, /play/...) is the same shell
+ * (templates/site/app.php) that loads the JavaScript in public/assets/js; the leaderboards in it read the public
+ * API, so they need no sign-in.
  */
 final class Site
 {
     /** Paths of the game pages (the JavaScript router knows them too, in app.js). */
-    private const PAGES = ['/', '/play', '/play/{code}', '/editor', '/editor/{id}', '/library', '/library/{id}', '/leaderboards', '/settings'];
+    private const PAGES = ['/play', '/play/game', '/play/{code}', '/editor', '/editor/{id}', '/library', '/library/{id}', '/leaderboards', '/settings'];
 
     public function __construct(
+        private readonly Db $db,
         private readonly View $view,
         private readonly WebAuth $auth,
         private readonly Settings $settings,
@@ -30,6 +34,7 @@ final class Site
 
     public function routes(Router $r): void
     {
+        $r->get('/', fn(Request $q) => $this->landing($q));
         foreach (self::PAGES as $page) {
             $r->get($page, fn(Request $q) => $this->shell($q));
         }
@@ -61,6 +66,35 @@ final class Site
             'endedBecause' => $this->auth->endedBecause(),
         ]));
         $response->headers['Cache-Control'] = 'no-store';
+        return $response;
+    }
+
+    /** The front page: what BlackBox is, pictures of the game, live numbers and the best players. */
+    private function landing(Request $request): Response
+    {
+        $accounts = $this->settings->accountsAvailable();
+        $user = $accounts ? $this->auth->current($request) : null;
+        $numbers = null;
+        $top = [];
+        try {
+            $numbers = $this->db->one(
+                "SELECT (SELECT COUNT(*) FROM games) AS games, (SELECT COUNT(*) FROM scores) AS plays,
+                        (SELECT COUNT(DISTINCT player_id) FROM scores) AS players,
+                        (SELECT COUNT(*) FROM scores WHERE outcome = 'Solved') AS solved",
+            );
+            $top = Api::playerStandings($this->db, 5);
+        } catch (\PDOException) {
+            // The page still works without the numbers.
+        }
+        $response = Response::html($this->view->render('site/landing', [
+            'user' => $user,
+            'accounts' => $accounts,
+            'registrationOpen' => $accounts && $this->settings->bool(Settings::REGISTRATION_OPEN),
+            'numbers' => $numbers,
+            'top' => $top,
+            'year' => gmdate('Y'),
+        ]));
+        $response->headers['Cache-Control'] = $user === null ? 'public, max-age=300' : 'private, no-store';
         return $response;
     }
 
