@@ -429,3 +429,8 @@ FodyWeavers.xsd
 
 # Local shortcut, not part of the project
 *.website
+
+# BlackBox server: secrets and runtime files
+server/private/config.php
+server/private/sessions/
+server/private/logs/
