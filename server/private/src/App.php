@@ -71,11 +71,12 @@ final class App
         $webAuth = new WebAuth($db, $users, Session::user($this->config->basePath(), $sessionPath), $settings);
         $mail = new AccountMail(new Mailer((array)$this->config->get('mail', [])), $view, $this->config->siteUrl());
 
+        $userTwoFactor = new TwoFactor($db, new Crypto($this->config->secretKey()), 'users');
+
         $router = new Router();
-        (new Api($db, new ApiAuth($db), $limits, $audit))->routes($router);
+        (new Api($db, new ApiAuth($db, $settings), $limits, $audit, $settings, $users, $webAuth, $userTwoFactor, $this->config->siteUrl()))->routes($router);
         (new Admin($db, $this->config, $limits, $audit, $view))->routes($router);
-        (new Account($db, $this->config, $settings, $users, $webAuth,
-            new TwoFactor($db, new Crypto($this->config->secretKey()), 'users'), $mail, $limits, $audit, $view))->routes($router);
+        (new Account($db, $this->config, $settings, $users, $webAuth, $userTwoFactor, $mail, $limits, $audit, $view))->routes($router);
         (new Site($db, $view))->routes($router);
         return $router->dispatch($request);
     }

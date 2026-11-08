@@ -8,17 +8,25 @@ use BlackBox\Server\Http\HttpError;
 use BlackBox\Server\Http\Request;
 use BlackBox\Server\Security\RequestSigner;
 use BlackBox\Server\Security\Validate;
+use BlackBox\Server\Settings;
 use function BlackBox\Server\now;
 
 /** Checks the signature, timestamp, nonce and approval status of an API request. */
 final class ApiAuth
 {
-    public function __construct(private readonly Db $db)
+    public function __construct(private readonly Db $db, private readonly Settings $settings)
     {
     }
 
+    /** Does the admin approve each computer (the old way), or is a signed-in user enough? */
+    public function approvalRequired(): bool
+    {
+        return $this->settings->bool(Settings::REQUIRE_APP_APPROVAL);
+    }
+
     /**
-     * Returns the calling app. Pending apps are only accepted where $allowPending is true (status checks).
+     * Returns the calling app. Pending apps are accepted where $allowPending is true (status checks), and
+     * always when the admin does not require approving computers. Rejected and revoked apps never are.
      * @return array<string, mixed>
      */
     public function authenticate(Request $request, bool $allowPending = false): array
@@ -34,7 +42,8 @@ final class ApiAuth
 
         $this->checkSignature($request, $appId, (string)$app['public_key']);
 
-        if ($app['status'] !== 'approved' && !($allowPending && $app['status'] === 'pending')) {
+        $pendingOk = $allowPending || !$this->approvalRequired();
+        if ($app['status'] !== 'approved' && !($pendingOk && $app['status'] === 'pending')) {
             throw new HttpError(403, 'Forbidden', match ($app['status']) {
                 'pending' => 'This app is waiting for approval by the administrator.',
                 'rejected' => 'This app was not approved.',

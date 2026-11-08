@@ -1,21 +1,42 @@
 openapi: 3.1.0
 info:
   title: BlackBox online API
-  version: "1.0"
+  version: "1.1"
   description: |
-    Scores, leaderboards and shared games for the BlackBox app.
+    Scores, leaderboards and shared games for the BlackBox app and the BlackBox web game.
 
-    **Authentication.** Every app has an App ID (GUID) and an ECDSA P-256 key pair. Each request is signed:
+    **Reading is public.** Games, leaderboards, player standings and sync need no authentication
+    (rate-limited per IP). If a request carries the app headers below, they are checked.
+
+    **Changes need a signed-in user** (an account made on the web, e-mail confirmed, not paused or banned):
+
+    - *Desktop app*: every request is signed with the app's ECDSA P-256 key (see below), and the user's
+      device token from `POST /auth/login` is sent as `X-BB-Token` (or `Authorization: Bearer`). A token only
+      works on requests signed by the app that signed in.
+    - *Web game*: the session cookie of the site plus the `X-CSRF-Token` header (from `GET /auth/me`).
+
+    The player of a change is always the user's own player; `playerId` may be left out.
+
+    **Request signatures.** Every app has an App ID (GUID) and an ECDSA P-256 key pair. A signed request carries:
 
         BLACKBOX-V1\n{METHOD}\n{request URI as sent, e.g. /api/v1/games?page=2}\n{unix seconds}\n{nonce}\n{hex SHA-256 of the body}
 
     signed with SHA-256 (DER signature, base64) and sent as headers `X-BB-App`, `X-BB-Timestamp`, `X-BB-Nonce`
     (16-64 chars `[A-Za-z0-9_-]`, never reused) and `X-BB-Signature`. Timestamps must be within 5 minutes of
     the server time (`GET /` returns it). A new app registers its public key with `POST /apps/register` (signed
-    with that key) and can use the rest of the API after an administrator approves it.
+    with that key).
+
+    **Computer approval** is optional (`appApprovalRequired` in `GET /`). When the administrator requires it,
+    a new app stays `pending` until approved, and only approved apps may call the signed endpoints. In that
+    mode an approved app may also upload for its own players without a user (the API 1.0 way).
 
     **Errors** use RFC 9457 problem details (`application/problem+json`); validation errors list the fields in `errors`.
-    Rejected apps get 403 with `errors.appStatus` = `pending`, `rejected` or `revoked`.
+    - 401 `errors.auth`: `login_required` (sign in), `credentials` (wrong username/password), `token` (device token
+      unknown or signed out: forget it and ask the user to sign in again), `csrf` (web: reload the page).
+    - 401/403 `errors.twoFactor`: `required` (send `totpCode`), `invalid`, `setup_required` (the site requires 2FA;
+      the user must turn it on at `errors.url` first).
+    - 403 `errors.userStatus`: `unverified`, `paused` or `banned` (the detail says why and until when).
+    - 403 `errors.appStatus`: `pending`, `rejected` or `revoked`.
 servers:
   - url: https://blackbox5.nrc-gbg.se/api/v1
 components:
@@ -25,6 +46,16 @@ components:
       in: header
       name: X-BB-Signature
       description: See the description above (X-BB-App, X-BB-Timestamp and X-BB-Nonce are required too).
+    deviceToken:
+      type: apiKey
+      in: header
+      name: X-BB-Token
+      description: The token from POST /auth/login. Only valid on requests signed by the same app.
+    webSession:
+      type: apiKey
+      in: header
+      name: X-CSRF-Token
+      description: The web game's session cookie plus this header (csrfToken from GET /auth/me).
   schemas:
     Problem:
       type: object
@@ -42,6 +73,13 @@ components:
         keyFingerprint: { type: string, description: SHA-256 of the public key (hex) }
         createdAt: { type: string, format: date-time }
         decidedAt: { type: [string, "null"], format: date-time }
+    User:
+      type: object
+      properties:
+        userId: { type: string, format: uuid }
+        username: { type: string, description: unique ignoring case; also the player name on leaderboards }
+        playerId: { type: string, format: uuid, description: the user's player (scores and games) }
+        twoFactor: { type: boolean }
     Player:
       type: object
       properties:
@@ -67,7 +105,7 @@ components:
       type: object
       properties:
         id: { type: integer }
-        scoreId: { type: string, format: uuid, description: the app's own id for this play }
+        scoreId: { type: string, format: uuid, description: the client's own id for this play }
         rank: { type: integer, description: place on the leaderboard (leaderboards, and new solved scores) }
         gameCode: { type: string }
         playerId: { type: string, format: uuid }
@@ -81,16 +119,68 @@ components:
         addedAt: { type: string, format: date-time }
 security:
   - signature: []
+    deviceToken: []
+  - webSession: []
 paths:
   /:
     get:
-      summary: Service info and server time (no signature needed)
+      summary: Service info, server time and how accounts work on this server
       security: []
       responses:
-        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { service: { type: string }, apiVersion: { type: string }, serverTime: { type: integer } } } } } }
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  service: { type: string }
+                  apiVersion: { type: string }
+                  serverTime: { type: integer }
+                  accounts: { type: boolean, description: user accounts are available }
+                  appApprovalRequired: { type: boolean }
+                  registrationOpen: { type: boolean }
+                  webUrl: { type: string }
+                  registerUrl: { type: string, description: open in a browser to create an account }
+                  accountUrl: { type: string }
+                  forgotUrl: { type: string }
+  /auth/login:
+    post:
+      summary: Sign a user in on this app (signed request). Returns a device token.
+      security: [{ signature: [] }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [login, password]
+              properties:
+                login: { type: string, description: username or e-mail }
+                password: { type: string }
+                totpCode: { type: string, description: authenticator code or recovery code, when the user has 2FA }
+                deviceName: { type: string, maxLength: 80, description: shown in the user's account settings }
+      responses:
+        "200": { description: Signed in, content: { application/json: { schema: { type: object, properties: { token: { type: string }, user: { $ref: "#/components/schemas/User" } } } } } }
+        "401": { description: "errors.auth = credentials, or errors.twoFactor = required / invalid" }
+        "403": { description: "errors.userStatus, errors.twoFactor = setup_required, or errors.appStatus" }
+        "429": { description: Too many attempts }
+  /auth/logout:
+    post:
+      summary: Sign out this app's device token
+      security: [{ signature: [], deviceToken: [] }]
+      responses: { "204": { description: Signed out } }
+  /auth/me:
+    get:
+      summary: The signed-in user. The web also gets its CSRF token here.
+      security: [{ signature: [], deviceToken: [] }, { webSession: [] }, {}]
+      responses:
+        "200": { description: "{ user: User | null, csrfToken? (web), twoFactorSetupRequired? (web) }" }
+        "401": { description: "App: the token is unknown or signed out (errors.auth = token)" }
+        "403": { description: "errors.userStatus" }
   /apps/register:
     post:
-      summary: Register this app's public key (signed with that key). Starts as pending.
+      summary: Register this app's public key (signed with that key). Pending only when computer approval is required.
+      security: [{ signature: [] }]
       requestBody:
         content:
           application/json:
@@ -104,36 +194,41 @@ paths:
                 machine: { type: string, maxLength: 80 }
                 appVersion: { type: string, maxLength: 20 }
       responses:
-        "201": { description: Registered (pending), content: { application/json: { schema: { $ref: "#/components/schemas/App" } } } }
+        "201": { description: Registered, content: { application/json: { schema: { $ref: "#/components/schemas/App" } } } }
         "200": { description: Already registered with this key, content: { application/json: { schema: { $ref: "#/components/schemas/App" } } } }
         "409": { description: The App ID is registered with another key }
         "429": { description: Too many registrations from this IP }
   /apps/me:
     get:
       summary: This app's registration status (also works while pending)
+      security: [{ signature: [] }]
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/App" } } } }
   /players:
     get:
-      summary: This app's players
+      summary: "Old way: this app's own players (not account players)"
+      security: [{ signature: [] }]
       responses: { "200": { description: "{ items: Player[] }" } }
     post:
-      summary: Create a player of this app (or rename it, if the ID exists)
+      summary: "Old way: create a player of this app (or rename it, if the ID exists)"
+      security: [{ signature: [] }]
       requestBody:
         content: { application/json: { schema: { type: object, required: [playerId, name], properties: { playerId: { type: string, format: uuid }, name: { type: string } } } } }
       responses:
         "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/Player" } } } }
         "200": { description: Already existed (renamed if needed) }
-        "409": { description: The player ID belongs to another app }
+        "409": { description: The player ID belongs to another app or to an account }
   /players/{playerId}:
     patch:
-      summary: Rename one of this app's players
+      summary: "Old way: rename one of this app's players. Account players are named after the username."
+      security: [{ signature: [] }]
       parameters: [{ name: playerId, in: path, required: true, schema: { type: string } }]
       requestBody: { content: { application/json: { schema: { type: object, properties: { name: { type: string } } } } } }
       responses: { "200": { description: OK }, "403": { description: Not a player of this app } }
   /games:
     get:
-      summary: Find games
+      summary: Find games (public)
+      security: [{}]
       parameters:
         - { name: q, in: query, schema: { type: string }, description: name, code or creator }
         - { name: type, in: query, schema: { type: string, enum: [Random, Created] } }
@@ -144,47 +239,49 @@ paths:
         - { name: pageSize, in: query, schema: { type: integer, default: 20, maximum: 100 } }
       responses: { "200": { description: "{ items: Game[], page, pageSize, total }" } }
     post:
-      summary: Upload a game. If the layout exists already, the existing game is returned unchanged.
+      summary: Upload a game as the signed-in user. If the layout exists already, the existing game is returned unchanged.
       requestBody:
         content:
           application/json:
             schema:
               type: object
-              required: [code, name, type, playerId]
+              required: [code, name, type]
               properties:
                 code: { type: string }
                 name: { type: string, maxLength: 60 }
                 type: { type: string, enum: [Random, Created] }
-                playerId: { type: string, format: uuid, description: the creator (a player of this app) }
+                playerId: { type: string, format: uuid, description: "optional with a user (must be the user's player); required the old way" }
       responses:
         "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/Game" } } } }
         "200": { description: Already on the server }
+        "401": { description: Sign in first }
   /games/{code}:
     parameters: [{ name: code, in: path, required: true, schema: { type: string } }]
     get:
-      summary: One game
+      summary: One game (public)
+      security: [{}]
       responses: { "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Game" } } } }, "404": { description: Not found } }
     patch:
       summary: Rename. Only the player who created the game.
-      requestBody: { content: { application/json: { schema: { type: object, required: [playerId, name], properties: { playerId: { type: string }, name: { type: string } } } } } }
+      requestBody: { content: { application/json: { schema: { type: object, required: [name], properties: { playerId: { type: string }, name: { type: string } } } } } }
       responses: { "200": { description: OK }, "403": { description: Not the creator } }
     delete:
       summary: Delete with all its scores. Only the player who created the game.
-      parameters: [{ name: playerId, in: query, required: true, schema: { type: string } }]
+      parameters: [{ name: playerId, in: query, schema: { type: string }, description: the old way only }]
       responses: { "204": { description: Deleted }, "403": { description: Not the creator } }
   /games/{code}/scores:
     post:
-      summary: Record a finished play. The server replays the rays and guesses and calculates the score.
+      summary: Record a finished play as the signed-in user. The server replays the rays and guesses and calculates the score.
       parameters: [{ name: code, in: path, required: true, schema: { type: string } }]
       requestBody:
         content:
           application/json:
             schema:
               type: object
-              required: [scoreId, playerId, outcome, rays, guesses, gameTimeMs]
+              required: [scoreId, outcome, rays, guesses, gameTimeMs]
               properties:
                 scoreId: { type: string, format: uuid, description: makes retries safe }
-                playerId: { type: string, format: uuid }
+                playerId: { type: string, format: uuid, description: "optional with a user; required the old way" }
                 outcome: { type: string, enum: [Solved, Failed, TimedOut, GaveUp] }
                 rays: { type: array, items: { type: integer, minimum: 1, maximum: 32 }, description: ports in the order fired }
                 guesses: { type: array, items: { type: string, example: B2 } }
@@ -195,11 +292,14 @@ paths:
       responses:
         "201": { description: Recorded, content: { application/json: { schema: { $ref: "#/components/schemas/Score" } } } }
         "200": { description: Already recorded (same scoreId) }
+        "401": { description: Sign in first }
+        "403": { description: "Paused, banned or unconfirmed user (errors.userStatus)" }
         "404": { description: Upload the game first }
         "422": { description: The play is impossible for this game, or the times don't add up }
   /games/{code}/leaderboard:
     get:
-      summary: Top solved plays of a game
+      summary: Top solved plays of a game (public)
+      security: [{}]
       parameters:
         - { name: code, in: path, required: true, schema: { type: string } }
         - { name: order, in: query, schema: { type: string, enum: [points, time], default: points } }
@@ -210,17 +310,20 @@ paths:
       summary: Delete a score. Only the player who made it.
       parameters:
         - { name: id, in: path, required: true, schema: { type: integer } }
-        - { name: playerId, in: query, required: true, schema: { type: string } }
+        - { name: playerId, in: query, schema: { type: string }, description: the old way only }
       responses: { "204": { description: Deleted }, "403": { description: Not your score } }
   /sync:
     get:
-      summary: All games with all their plays (oldest game first), for apps that keep a full local copy
+      summary: Games with all their plays (oldest game first), for clients that keep a local copy (public)
+      security: [{}]
       parameters:
         - { name: page, in: query, schema: { type: integer, default: 1 } }
         - { name: pageSize, in: query, schema: { type: integer, default: 100, maximum: 200 } }
+        - { name: mine, in: query, schema: { type: string, enum: ["1"] }, description: "only games the signed-in user created or played (needs a user)" }
       responses: { "200": { description: "{ items: (Game & { scores: Score[] })[], page, pageSize, total }" } }
   /leaderboard/players:
     get:
-      summary: Players ranked by games led (first by points), then games solved
+      summary: Players ranked by games led (first by points), then games solved (public)
+      security: [{}]
       parameters: [{ name: limit, in: query, schema: { type: integer, default: 50, maximum: 200 } }]
       responses: { "200": { description: "{ items: [{ rank, playerId, playerName, firstPlaces, gamesSolved, plays }] }" } }

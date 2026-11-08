@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace BlackBox\Server\Api;
 
+use BlackBox\Server\Account\Users;
+use BlackBox\Server\Account\WebAuth;
 use BlackBox\Server\Db;
 use BlackBox\Server\Game\Layout;
 use BlackBox\Server\Game\Scorer;
@@ -13,22 +15,34 @@ use BlackBox\Server\Http\Response;
 use BlackBox\Server\Http\Router;
 use BlackBox\Server\Security\Audit;
 use BlackBox\Server\Security\RateLimiter;
+use BlackBox\Server\Security\Crypto;
 use BlackBox\Server\Security\RequestSigner;
+use BlackBox\Server\Security\TwoFactor;
 use BlackBox\Server\Security\Validate;
+use BlackBox\Server\Settings;
 use function BlackBox\Server\displayCode;
 use function BlackBox\Server\iso;
 use function BlackBox\Server\now;
 
-/** The REST API under /api/v1. See server/openapi.yaml. */
+/**
+ * The REST API under /api/v1. See server/openapi.yaml.
+ * Reading (games, leaderboards, standings, sync) is public. Changes need a signed-in user: from the desktop
+ * app (signed request + device token) or from the game web (session + CSRF header).
+ */
 final class Api
 {
-    private const VERSION = '1.0';
+    private const VERSION = '1.1';
 
     public function __construct(
         private readonly Db $db,
         private readonly ApiAuth $auth,
         private readonly RateLimiter $limits,
         private readonly Audit $audit,
+        private readonly Settings $settings,
+        private readonly Users $users,
+        private readonly WebAuth $web,
+        private readonly TwoFactor $twoFactor,
+        private readonly string $siteUrl,
     ) {
     }
 
@@ -53,13 +67,29 @@ final class Api
         $r->delete("$p/scores/{id}", fn(Request $q, array $a) => $this->deleteScore($q, $a['id']));
         $r->get("$p/leaderboard/players", fn(Request $q) => $this->standings($q));
         $r->get("$p/sync", fn(Request $q) => $this->sync($q));
+
+        $r->post("$p/auth/login", fn(Request $q) => $this->login($q));
+        $r->post("$p/auth/logout", fn(Request $q) => $this->logout($q));
+        $r->get("$p/auth/me", fn(Request $q) => $this->authMe($q));
     }
 
     // ----- service and apps -----
 
     private function info(): Response
     {
-        return Response::json(['service' => 'BlackBox', 'apiVersion' => self::VERSION, 'serverTime' => time()]);
+        $accounts = $this->settings->accountsAvailable();
+        return Response::json([
+            'service' => 'BlackBox',
+            'apiVersion' => self::VERSION,
+            'serverTime' => time(),
+            'accounts' => $accounts,
+            'appApprovalRequired' => $this->auth->approvalRequired(),
+            'registrationOpen' => $accounts && $this->settings->bool(Settings::REGISTRATION_OPEN),
+            'webUrl' => $this->siteUrl,
+            'registerUrl' => $this->siteUrl . '/register',
+            'accountUrl' => $this->siteUrl . '/account',
+            'forgotUrl' => $this->siteUrl . '/forgot',
+        ]);
     }
 
     /** Registers an app (or reports the status of an already registered one). Signed with the key being registered. */
@@ -106,20 +136,26 @@ final class Api
         if ($existing !== null) {
             // The administrator allowed a new key: store it, and wait for approval again.
             $this->db->run(
-                "UPDATE apps SET public_key = ?, key_fingerprint = ?, name = ?, machine = ?, app_version = ?, status = 'pending',
-                        decided_at = NULL, decided_by = NULL, registered_ip = ?, last_seen_at = ? WHERE id = ?",
-                [$pem, $fingerprint, $name, $machine, $version, $request->ip, now(), $appId],
+                "UPDATE apps SET public_key = ?, key_fingerprint = ?, name = ?, machine = ?, app_version = ?, status = ?,
+                        decided_at = ?, decided_by = ?, registered_ip = ?, last_seen_at = ? WHERE id = ?",
+                [$pem, $fingerprint, $name, $machine, $version, ...$this->newAppStatus(), $request->ip, now(), $appId],
             );
             $this->audit->log("app:$appId", 'app.rekey', $appId, "New key $fingerprint", $request->ip);
         } else {
             $this->db->run(
-                "INSERT INTO apps (id, name, machine, app_version, public_key, key_fingerprint, status, registered_ip, created_at, last_seen_at)
-                 VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)",
-                [$appId, $name, $machine, $version, $pem, $fingerprint, $request->ip, now(), now()],
+                "INSERT INTO apps (id, name, machine, app_version, public_key, key_fingerprint, status, decided_at, decided_by, registered_ip, created_at, last_seen_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                [$appId, $name, $machine, $version, $pem, $fingerprint, ...$this->newAppStatus(), $request->ip, now(), now()],
             );
             $this->audit->log("app:$appId", 'app.register', $appId, "$name ($machine)", $request->ip);
         }
         return Response::json($this->appJson($this->db->one('SELECT * FROM apps WHERE id = ?', [$appId])), 201);
+    }
+
+    /** @return array{string, ?string, ?string} status, decided_at, decided_by for a newly registered key */
+    private function newAppStatus(): array
+    {
+        return $this->auth->approvalRequired() ? ['pending', null, null] : ['approved', now(), 'automatic'];
     }
 
     private function me(Request $request): Response
@@ -184,7 +220,7 @@ final class Api
 
     private function listGames(Request $request): Response
     {
-        $this->authed($request);
+        $this->reader($request);
         $where = ['1 = 1'];
         $params = [];
 
@@ -240,7 +276,7 @@ final class Api
     /** Uploads a game. If the layout is already on the server, the existing game is returned unchanged. */
     private function createGame(Request $request): Response
     {
-        $app = $this->authed($request);
+        $caller = $this->writer($request);
         $data = $request->json();
         $layout = is_string($data['code'] ?? null) ? Layout::tryParse($data['code']) : null;
         $name = Validate::name($data['name'] ?? null, 60);
@@ -250,12 +286,12 @@ final class Api
             'code' => $layout === null ? 'A valid game code is required.' : null,
             'name' => $name === false ? 'A name of 1-60 characters is required.' : null,
             'type' => !in_array($type, ['Random', 'Created'], true) ? 'Use Random or Created.' : null,
-            'playerId' => $playerId === null ? 'A GUID is required.' : null,
+            'playerId' => $playerId === null && $caller->user === null ? 'A GUID is required.' : null,
         ]);
         if ($errors !== []) {
             throw HttpError::validation($errors);
         }
-        $player = $this->ownPlayer($app, $playerId);
+        $player = $this->playerOf($caller, $playerId);
         $code = $layout->code();
 
         $existing = $this->findGame($code);
@@ -263,11 +299,11 @@ final class Api
             return Response::json($this->gameJson($existing));
         }
 
-        $this->limits->enforce('games:app:' . $app['id'], 120, 3600);
+        $this->limits->enforce('games:' . $caller->bucket(), 120, 3600);
         try {
             $this->db->run(
                 'INSERT INTO games (code, name, type, atoms, created_by, app_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-                [$code, $name, $type, $layout->count(), $player['id'], $app['id'], now(), now()],
+                [$code, $name, $type, $layout->count(), $player['id'], $caller->appId(), now(), now()],
             );
         } catch (\PDOException $e) {
             if ($e->getCode() !== '23000') {
@@ -281,17 +317,17 @@ final class Api
 
     private function getGame(Request $request, string $code): Response
     {
-        $this->authed($request);
+        $this->reader($request);
         return Response::json($this->gameJson($this->requireGame($code)));
     }
 
     /** Only the player who created the game may rename it. */
     private function renameGame(Request $request, string $code): Response
     {
-        $app = $this->authed($request);
+        $caller = $this->writer($request);
         $data = $request->json();
         $game = $this->requireGame($code);
-        $this->requireOwner($app, $game, Validate::guid($data['playerId'] ?? null));
+        $this->requireOwner($caller, $game, Validate::guid($data['playerId'] ?? null));
         $name = Validate::name($data['name'] ?? null, 60);
         if ($name === false) {
             throw HttpError::validation(['name' => 'A name of 1-60 characters is required.']);
@@ -303,11 +339,11 @@ final class Api
     /** Only the player who created the game may delete it (its scores are deleted with it). */
     private function deleteGame(Request $request, string $code): Response
     {
-        $app = $this->authed($request);
+        $caller = $this->writer($request);
         $game = $this->requireGame($code);
-        $this->requireOwner($app, $game, Validate::guid($request->queryString('playerId')));
+        $this->requireOwner($caller, $game, Validate::guid($request->queryString('playerId')));
         $this->db->run('DELETE FROM games WHERE code = ?', [$game['code']]);
-        $this->audit->log('app:' . $app['id'], 'game.delete', $game['code'], (string)$game['name'], $request->ip);
+        $this->audit->log($caller->actor(), 'game.delete', $game['code'], (string)$game['name'], $request->ip);
         return Response::noContent();
     }
 
@@ -316,8 +352,8 @@ final class Api
     /** Records a finished play. The server replays the rays and guesses and calculates the score itself. */
     private function addScore(Request $request, string $code): Response
     {
-        $app = $this->authed($request);
-        $this->limits->enforce('scores:app:' . $app['id'], 60, 60);
+        $caller = $this->writer($request);
+        $this->limits->enforce('scores:' . $caller->bucket(), 60, 60);
         $data = $request->json();
 
         $clientId = Validate::guid($data['scoreId'] ?? null);
@@ -330,7 +366,7 @@ final class Api
 
         $errors = array_filter([
             'scoreId' => $clientId === null ? 'A GUID is required.' : null,
-            'playerId' => $playerId === null ? 'A GUID is required.' : null,
+            'playerId' => $playerId === null && $caller->user === null ? 'A GUID is required.' : null,
             'outcome' => !in_array($outcome, Scorer::OUTCOMES, true) ? 'Use Solved, Failed, TimedOut or GaveUp.' : null,
             'rays' => !is_array($rays) || !array_is_list($rays) || count($rays) > 32 || array_filter($rays, fn($v) => !is_int($v)) !== []
                 ? 'A list of at most 32 port numbers is required.' : null,
@@ -343,12 +379,12 @@ final class Api
             throw HttpError::validation($errors);
         }
 
-        $existing = $this->db->one('SELECT s.*, p.name AS player_name FROM scores s JOIN players p ON p.id = s.player_id WHERE s.app_id = ? AND s.client_id = ?', [$app['id'], $clientId]);
+        $player = $this->playerOf($caller, $playerId);
+        $existing = $this->db->one('SELECT s.*, p.name AS player_name FROM scores s JOIN players p ON p.id = s.player_id WHERE s.player_id = ? AND s.client_id = ?', [$player['id'], $clientId]);
         if ($existing !== null) {
             return Response::json($this->scoreJson($existing)); // a retry of a score that was already saved
         }
 
-        $player = $this->ownPlayer($app, $playerId);
         $game = $this->requireGame($code);
         $layout = Layout::tryParse((string)$game['code']) ?? throw new \LogicException('Stored game code is invalid.');
 
@@ -373,10 +409,10 @@ final class Api
         }
 
         $this->db->run(
-            'INSERT INTO scores (game_code, player_id, app_id, client_id, outcome, score, game_time_ms, time_limit_s, rays_fired, rays, guesses, played_at, added_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            'INSERT INTO scores (game_code, player_id, app_id, source, client_id, outcome, score, game_time_ms, time_limit_s, rays_fired, rays, guesses, played_at, added_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
             [
-                $game['code'], $player['id'], $app['id'], $clientId, $result['outcome'], $result['score'], $timeMs, $limitS,
+                $game['code'], $player['id'], $caller->appId(), $caller->source, $clientId, $result['outcome'], $result['score'], $timeMs, $limitS,
                 $result['raysFired'], implode(',', $rays), implode(',', array_map('strtoupper', $guesses)),
                 Validate::dateTime($data['playedAt'] ?? null), now(),
             ],
@@ -391,7 +427,7 @@ final class Api
 
     private function leaderboard(Request $request, string $code): Response
     {
-        $this->authed($request);
+        $this->reader($request);
         $game = $this->requireGame($code);
         $order = $request->queryString('order', 'points') === 'time' ? 'time' : 'points';
         $limit = $request->queryInt('limit', 10, 1, 50);
@@ -420,13 +456,17 @@ final class Api
 
     private function deleteScore(Request $request, string $id): Response
     {
-        $app = $this->authed($request);
+        $caller = $this->writer($request);
         if (!preg_match('/^\d{1,18}$/', $id)) {
             throw HttpError::notFound('Score not found');
         }
-        $playerId = Validate::guid($request->queryString('playerId'));
         $score = $this->db->one('SELECT * FROM scores WHERE id = ?', [(int)$id]) ?? throw HttpError::notFound('Score not found');
-        if ($playerId === null || $score['player_id'] !== $playerId || $score['app_id'] !== $app['id']) {
+        $player = $caller->user !== null ? $this->playerOf($caller, null) : null;
+        $playerId = $player['id'] ?? Validate::guid($request->queryString('playerId'));
+        $allowed = $player !== null
+            ? $score['player_id'] === $player['id']
+            : $playerId !== null && $score['player_id'] === $playerId && $score['app_id'] === $caller->appId();
+        if (!$allowed) {
             throw HttpError::forbidden('Only the player who made this score can delete it.');
         }
         $this->db->run('DELETE FROM scores WHERE id = ?', [(int)$id]);
@@ -439,13 +479,21 @@ final class Api
      */
     private function sync(Request $request): Response
     {
-        $this->authed($request);
+        $this->reader($request);
         $pageSize = $request->queryInt('pageSize', 100, 1, 200);
         $page = $request->queryInt('page', 1, 1, 100000);
-        $total = (int)$this->db->value('SELECT COUNT(*) FROM games');
+        // mine=1: only games the signed-in user created or played (the web library of a user).
+        $where = '1 = 1';
+        $params = [];
+        if ($request->queryString('mine') === '1') {
+            $user = $this->signedInUser($request) ?? throw new HttpError(401, 'Unauthorized', 'Sign in to see your own games.', ['auth' => 'login_required']);
+            $where = '(g.created_by = ? OR EXISTS (SELECT 1 FROM scores m WHERE m.game_code = g.code AND m.player_id = ?))';
+            $params = [$user['player_id'], $user['player_id']];
+        }
+        $total = (int)$this->db->value("SELECT COUNT(*) FROM games g WHERE $where", $params);
         $games = $this->db->all(
-            self::GAME_SELECT . ' ORDER BY g.created_at, g.code LIMIT ? OFFSET ?',
-            [$pageSize, ($page - 1) * $pageSize],
+            self::GAME_SELECT . " WHERE $where ORDER BY g.created_at, g.code LIMIT ? OFFSET ?",
+            [...$params, $pageSize, ($page - 1) * $pageSize],
         );
 
         $scoresByGame = [];
@@ -472,7 +520,7 @@ final class Api
 
     private function standings(Request $request): Response
     {
-        $this->authed($request);
+        $this->reader($request);
         return Response::json(['items' => self::playerStandings($this->db, $request->queryInt('limit', 50, 1, 200))]);
     }
 
@@ -530,23 +578,237 @@ final class Api
         return $app;
     }
 
+    // ----- who is calling -----
+
+    /**
+     * Reading is public. A signed app request is still checked (so a revoked app stays out); everyone else is
+     * rate-limited by IP.
+     */
+    private function reader(Request $request): void
+    {
+        if ($request->header('X-BB-App') !== '') {
+            $this->authed($request);
+            return;
+        }
+        $this->limits->enforce('api:ip:' . $request->ip, 300, 60);
+    }
+
+    /** Who may make this change. See Caller. */
+    private function writer(Request $request): Caller
+    {
+        if ($request->header('X-BB-App') !== '') {
+            $app = $this->authed($request);
+            $token = $this->bearer($request);
+            if ($token !== '') {
+                return new Caller($app, $this->userFromToken($app, $token, $request), 'app');
+            }
+            if (!$this->auth->approvalRequired()) {
+                throw new HttpError(401, 'Unauthorized', 'Sign in to share scores and games.', ['auth' => 'login_required']);
+            }
+            return new Caller($app, null, 'app'); // the old way: an approved computer and its own players
+        }
+        $user = $this->web->current($request);
+        if ($user === null) {
+            throw new HttpError(401, 'Unauthorized', $this->web->endedBecause() ?? 'Sign in to share scores and games.', ['auth' => 'login_required']);
+        }
+        $token = $request->header('X-CSRF-Token');
+        if ($token === '' || !hash_equals($this->web->session()->csrf(), $token)) {
+            throw new HttpError(403, 'Forbidden', 'The page is out of date. Reload it and try again.', ['auth' => 'csrf']);
+        }
+        $this->requireReady($user);
+        $this->limits->enforce('api:user:' . $user['id'], 600, 60);
+        return new Caller(null, $user, 'web');
+    }
+
+    /** A signed-in user from the web session or an app device token, if any. @return array<string, mixed>|null */
+    private function signedInUser(Request $request): ?array
+    {
+        if ($request->header('X-BB-App') !== '') {
+            $token = $this->bearer($request);
+            return $token === '' ? null : $this->userFromToken($this->authed($request), $token, $request);
+        }
+        return $this->web->current($request);
+    }
+
     /** @param array<string, mixed> $app @return array<string, mixed> */
+    private function userFromToken(array $app, string $token, Request $request): array
+    {
+        $device = $this->db->one(
+            'SELECT * FROM user_devices WHERE token_hash = ? AND app_id = ? AND revoked_at IS NULL',
+            [hash('sha256', $token), $app['id']],
+        );
+        $user = $device === null ? null : $this->users->find((string)$device['user_id']);
+        if ($user === null) {
+            throw new HttpError(401, 'Unauthorized', 'You were signed out. Sign in again.', ['auth' => 'token']);
+        }
+        $this->requireReady($user);
+        if ($device['last_used_at'] === null || strtotime((string)$device['last_used_at'] . ' UTC') < time() - 60) {
+            $this->db->run('UPDATE user_devices SET last_used_at = ?, last_ip = ? WHERE id = ?', [now(), $request->ip, $device['id']]);
+        }
+        return $user;
+    }
+
+    /** Paused, banned and unconfirmed users can't change anything; nor users who must set up 2FA first. @param array<string, mixed> $user */
+    private function requireReady(array $user): void
+    {
+        $reason = $this->users->blockedReason($user);
+        if ($reason !== null) {
+            throw new HttpError(403, 'Forbidden', Users::blockedMessage($reason, $user), ['userStatus' => $reason]);
+        }
+        if ($this->web->needs2faSetup($user)) {
+            throw new HttpError(403, 'Forbidden', 'This site requires two-factor authentication. Set it up on the web first.',
+                ['twoFactor' => 'setup_required', 'url' => $this->siteUrl . '/account/2fa']);
+        }
+    }
+
+    /**
+     * The app's device token: X-BB-Token (Apache on shared hosting often drops the Authorization header
+     * before PHP sees it), or "Authorization: Bearer" where the server passes it on.
+     */
+    private function bearer(Request $request): string
+    {
+        $token = $request->header('X-BB-Token');
+        if ($token === '' && preg_match('/^Bearer (\S+)$/', $request->header('Authorization'), $m)) {
+            $token = $m[1];
+        }
+        return preg_match('/^[A-Za-z0-9_-]{20,100}$/', $token) ? $token : '';
+    }
+
+    /**
+     * The player a change is made as. A user always plays as their own player; an app without a user only
+     * with players it created itself.
+     * @return array<string, mixed>
+     */
+    private function playerOf(Caller $caller, ?string $playerId): array
+    {
+        if ($caller->user !== null) {
+            if ($playerId !== null && strtolower($playerId) !== $caller->user['player_id']) {
+                throw HttpError::forbidden('You can only play as yourself (playerId must be your own player).');
+            }
+            return $this->db->one('SELECT * FROM players WHERE id = ?', [$caller->user['player_id']])
+                ?? throw new \LogicException('User without a player.');
+        }
+        return $this->ownPlayer($caller->app ?? [], $playerId);
+    }
+
+    /** A player the app created itself (not an account's player). @param array<string, mixed> $app @return array<string, mixed> */
     private function ownPlayer(array $app, ?string $playerId): array
     {
         $player = $playerId === null ? null : $this->db->one('SELECT * FROM players WHERE id = ?', [strtolower($playerId)]);
-        if ($player === null || $player['app_id'] !== $app['id']) {
+        if ($player === null || $player['app_id'] !== ($app['id'] ?? null) || $player['user_id'] !== null) {
             throw HttpError::forbidden('Unknown player for this app. Create the player first.');
         }
         return $player;
     }
 
-    /** @param array<string, mixed> $app @param array<string, mixed> $game */
-    private function requireOwner(array $app, array $game, ?string $playerId): void
+    /** @param array<string, mixed> $game */
+    private function requireOwner(Caller $caller, array $game, ?string $playerId): void
     {
-        $player = $playerId === null ? null : $this->db->one('SELECT * FROM players WHERE id = ?', [$playerId]);
-        if ($player === null || $player['app_id'] !== $app['id'] || $game['created_by'] !== $player['id']) {
+        try {
+            $player = $this->playerOf($caller, $playerId);
+        } catch (HttpError) {
+            $player = null;
+        }
+        if ($player === null || $game['created_by'] !== $player['id']) {
             throw HttpError::forbidden('Only the player who created this game can change or delete it.');
         }
+    }
+
+    // ----- signing in from the app -----
+
+    /**
+     * Signs a user in on this app and returns a device token. The token only works on requests signed by this
+     * app's key, so a copied token is useless on another computer.
+     */
+    private function login(Request $request): Response
+    {
+        if (!$this->settings->accountsAvailable()) {
+            throw new HttpError(503, 'Service unavailable', 'Accounts are not set up on this server yet.');
+        }
+        $app = $this->authed($request);
+        $data = $request->json();
+        $login = is_string($data['login'] ?? null) ? trim($data['login']) : '';
+        $password = is_string($data['password'] ?? null) ? $data['password'] : '';
+        $code = is_string($data['totpCode'] ?? null) ? $data['totpCode'] : '';
+        $userBucket = 'user-login:' . strtolower($login);
+        if (!$this->limits->hit('user-login:ip:' . $request->ip, 30, 900) || $this->limits->count($userBucket, 900) >= 5) {
+            throw new HttpError(429, 'Too many requests', 'Too many attempts. Wait 15 minutes and try again.');
+        }
+
+        $user = $this->users->byLogin($login);
+        $ok = password_verify($password, (string)($user['password_hash'] ?? Users::hash(random_bytes(8))));
+        if ($user === null || !$ok) {
+            $this->limits->hit($userBucket, 5, 900);
+            $this->audit->log('user:' . mb_substr($login, 0, 60), 'user.login_failed', '', 'Wrong username or password (app)', $request->ip);
+            throw new HttpError(401, 'Unauthorized', 'Wrong username or password.', ['auth' => 'credentials']);
+        }
+        $this->limits->clear($userBucket);
+        $this->requireReady($user);
+        if ($user['totp_secret']) {
+            if (trim($code) === '') {
+                throw new HttpError(401, 'Unauthorized', 'Enter the code from your authenticator app.', ['twoFactor' => 'required']);
+            }
+            if (!$this->limits->hit('totp:user:' . $user['id'], 6, 300)) {
+                throw new HttpError(429, 'Too many requests', 'Too many attempts. Wait 5 minutes and try again.');
+            }
+            if ($this->twoFactor->verify($user, $code) === null) {
+                $this->audit->log('user:' . $user['username'], 'user.login_2fa_failed', (string)$user['id'], 'app', $request->ip);
+                throw new HttpError(401, 'Unauthorized', 'That code is not valid.', ['twoFactor' => 'invalid']);
+            }
+        }
+
+        $token = Crypto::token(32);
+        $name = Validate::text($data['deviceName'] ?? '', 80);
+        $this->db->run(
+            'INSERT INTO user_devices (user_id, app_id, token_hash, name, created_at, last_used_at, last_ip) VALUES (?, ?, ?, ?, ?, ?, ?)',
+            [$user['id'], $app['id'], hash('sha256', $token), $name !== '' ? $name : (string)$app['machine'], now(), now(), $request->ip],
+        );
+        $this->db->run('UPDATE users SET last_login_at = ?, last_login_ip = ? WHERE id = ?', [now(), $request->ip, $user['id']]);
+        $this->audit->log('user:' . $user['username'], 'user.login', (string)$user['id'], 'Signed in on app ' . $app['id'], $request->ip);
+        return Response::json(['token' => $token, 'user' => $this->userJson($user)]);
+    }
+
+    private function logout(Request $request): Response
+    {
+        $app = $this->authed($request);
+        $token = $this->bearer($request);
+        if ($token !== '') {
+            $this->db->run('UPDATE user_devices SET revoked_at = ? WHERE token_hash = ? AND app_id = ? AND revoked_at IS NULL', [now(), hash('sha256', $token), $app['id']]);
+        }
+        return Response::noContent();
+    }
+
+    /** The signed-in user (app token or web session). The web also gets its CSRF token here. */
+    private function authMe(Request $request): Response
+    {
+        $user = $this->signedInUser($request);
+        if ($user === null) {
+            if ($request->header('X-BB-App') !== '') {
+                throw new HttpError(401, 'Unauthorized', 'Not signed in.', ['auth' => 'login_required']);
+            }
+            return Response::json(['user' => null]);
+        }
+        $json = ['user' => $this->userJson($user)];
+        $reason = $this->users->blockedReason($user);
+        if ($reason !== null) {
+            throw new HttpError(403, 'Forbidden', Users::blockedMessage($reason, $user), ['userStatus' => $reason]);
+        }
+        if ($request->header('X-BB-App') === '') {
+            $json['csrfToken'] = $this->web->session()->csrf();
+            $json['twoFactorSetupRequired'] = $this->web->needs2faSetup($user);
+        }
+        return Response::json($json);
+    }
+
+    /** @param array<string, mixed> $user @return array<string, mixed> */
+    private function userJson(array $user): array
+    {
+        return [
+            'userId' => $user['id'],
+            'username' => $user['username'],
+            'playerId' => $user['player_id'],
+            'twoFactor' => (bool)$user['totp_secret'],
+        ];
     }
 
     /** @return array<string, mixed>|null */

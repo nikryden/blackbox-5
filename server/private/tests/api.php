@@ -44,7 +44,7 @@ final class TestApp
         $uri = parse_url($url, PHP_URL_PATH) . (($q = parse_url($url, PHP_URL_QUERY)) ? "?$q" : '');
         $timestamp = (string)($options['timestamp'] ?? time());
         $nonce = $options['nonce'] ?? rtrim(strtr(base64_encode(random_bytes(18)), '+/', '-_'), '=');
-        $headers = ['Content-Type: application/json', 'Accept: application/json'];
+        $headers = ['Content-Type: application/json', 'Accept: application/json', ...($options['headers'] ?? [])];
         if (!($options['unsigned'] ?? false)) {
             $signed = $options['signedBody'] ?? $json;
             openssl_sign(RequestSigner::canonical($method, $uri, $timestamp, $nonce, $signed), $signature, $options['key'] ?? $this->key, OPENSSL_ALGO_SHA256);
@@ -231,6 +231,9 @@ function runApiTests(string $base): void
     foreach (['scores', 'games', 'players', 'nonces', 'rate_limits', 'audit_log', 'apps', 'admins'] as $table) {
         $db->run("DELETE FROM $table");
     }
+    // These tests cover the old way: the admin approves each computer, apps upload for their own players.
+    // (runUserApiTests covers accounts, where a signed-in user is enough.)
+    $db->run("UPDATE settings SET value = '1' WHERE name = 'require_app_approval'");
     $fixtures = json_decode((string)file_get_contents(__DIR__ . '/fixtures.json'), true);
     $approve = fn(TestApp $app) => $db->run("UPDATE apps SET status = 'approved' WHERE id = ?", [$app->id]);
 
@@ -243,9 +246,10 @@ function runApiTests(string $base): void
         check(abs($body['serverTime'] - time()) < 5, 'server time');
     });
 
-    test('unsigned and unknown apps are refused', function () use ($a) {
-        same(401, $a->call('GET', '/games', null, ['unsigned' => true])[0]);
-        same(401, $a->call('GET', '/games')[0], 'not registered yet');
+    test('reading is public; unsigned changes and unknown apps are refused', function () use ($a) {
+        same(200, $a->call('GET', '/games', null, ['unsigned' => true])[0], 'public read');
+        same(401, $a->call('POST', '/games', ['code' => 'x'], ['unsigned' => true])[0], 'unsigned change');
+        same(401, $a->call('GET', '/games')[0], 'signed by an app that is not registered yet');
     });
 
     test('register: pending until approved, idempotent for the same key', function () use ($a, $b, $approve) {
@@ -444,7 +448,7 @@ function runApiTests(string $base): void
         same('Solved', $game['scores'][0]['outcome']);
         check(isset($game['scores'][0]['scoreId'], $game['scores'][0]['playerName']), 'score fields');
         same([], $b->call('GET', '/sync?page=2&pageSize=1')[1]['items'], 'past the end');
-        same(401, $a->call('GET', '/sync', null, ['unsigned' => true])[0]);
+        same(200, $a->call('GET', '/sync', null, ['unsigned' => true])[0], 'public');
     });
 
     // ----- admin web -----
@@ -517,5 +521,7 @@ function runApiTests(string $base): void
     });
 
     require_once __DIR__ . '/accounts.php';
+    require_once __DIR__ . '/userapi.php';
     runAccountTests($base, $db);
+    runUserApiTests($base, $db, $fixtures);
 }
