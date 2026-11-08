@@ -2,7 +2,10 @@
 /** @var string $base @var string $csrf @var array<string,mixed> $user @var array<string,mixed>|null $stats
  * @var list<array<string,mixed>> $devices @var int $codesLeft @var bool $twoFactorRequired */
 use function BlackBox\Server\{e, duration, shortDate};
-$hidden = '<input type="hidden" name="_csrf" value="' . e($csrf) . '">';
+// Every form here asks for the password. The (visually hidden) username field is for the browser's password
+// manager: without it, the browser fills the saved username into the first text field (e.g. the new e-mail).
+$hidden = '<input type="hidden" name="_csrf" value="' . e($csrf) . '">'
+    . '<input type="text" class="visually-hidden" name="username" autocomplete="username" value="' . e($user['username']) . '" tabindex="-1" aria-hidden="true" readonly>';
 $stat = static fn(string $label, mixed $value) => '<div><span class="field-label">' . e($label) . '</span><div class="stat-value">' . e($value ?? '–') . '</div></div>';
 ?>
 <div class="page-head">
@@ -44,8 +47,9 @@ $stat = static fn(string $label, mixed $value) => '<div><span class="field-label
             <h2 class="section-title">Change e-mail</h2>
             <form method="post" action="<?= e($base) ?>/account/email">
                 <?= $hidden ?>
+                <p class="muted small">Now: <?= e($user['email']) ?></p>
                 <label class="field"><span class="field-label">New e-mail address</span>
-                    <input class="input" type="email" name="email" required maxlength="254" autocomplete="email"></label>
+                    <input class="input" type="email" name="email" required maxlength="254" autocomplete="off" placeholder="new@example.com"></label>
                 <label class="field"><span class="field-label">Current password</span>
                     <input class="input" type="password" name="current" required autocomplete="current-password"></label>
                 <button type="submit" class="btn">Send confirmation link</button>
