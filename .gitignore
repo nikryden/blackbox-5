@@ -434,3 +434,6 @@ FodyWeavers.xsd
 server/private/config.php
 server/private/sessions/
 server/private/logs/
+
+# Local database dumps (contain user data)
+dbBackup/
