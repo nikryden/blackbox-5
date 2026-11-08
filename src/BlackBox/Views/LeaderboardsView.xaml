@@ -12,6 +12,23 @@
             <DockPanel Margin="0,0,0,16">
                 <Button DockPanel.Dock="Right" Content="Game library" Style="{StaticResource FlatButton}"
                         Command="{Binding OpenLibraryCommand}" VerticalAlignment="Center" />
+                <ContentControl DockPanel.Dock="Right" Template="{StaticResource SyncBar}" DataContext="{Binding Sync}"
+                                Focusable="False" Margin="0,0,12,0" />
+                <Border DockPanel.Dock="Right" Margin="0,0,12,0" VerticalAlignment="Center" Background="#FF151B24"
+                        BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="2"
+                        Visibility="{Binding OnlineAvailable, Converter={StaticResource BoolToVisibility}}">
+                    <StackPanel Orientation="Horizontal">
+                        <RadioButton Content="On this computer" Style="{StaticResource SegmentButton}" IsChecked="{Binding ShowLocal}"
+                                     FontSize="13" AutomationProperties.Name="Leaderboards on this computer" />
+                        <RadioButton Style="{StaticResource SegmentButton}" IsChecked="{Binding ShowOnline}" FontSize="13"
+                                     AutomationProperties.Name="Online leaderboards">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE774;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                <TextBlock Text="Online" />
+                            </StackPanel>
+                        </RadioButton>
+                    </StackPanel>
+                </Border>
                 <StackPanel>
                     <Button Content="‹ Menu" Style="{StaticResource LinkButton}" Command="{Binding BackCommand}"
                             HorizontalAlignment="Left" Margin="-10,0,0,4" />
@@ -119,6 +136,8 @@
 
                     <TextBlock Text="No games match." Style="{StaticResource Muted}" Margin="0,8"
                                Visibility="{Binding IsEmptySearch, Converter={StaticResource BoolToVisibility}}" />
+                    <ProgressBar IsIndeterminate="True" Height="3" Margin="0,0,0,12"
+                                 Visibility="{Binding IsLoading, Converter={StaticResource BoolToVisibility}}" />
 
                     <ItemsControl ItemsSource="{Binding Boards}">
                         <ItemsControl.ItemsPanel>
@@ -140,6 +159,8 @@
                                             </StackPanel>
                                         </DockPanel>
                                         <ItemsControl ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource LeaderRowTemplate}" Margin="-6,8,-6,0" />
+                                        <TextBlock Text="Not solved yet. Be the first!" Style="{StaticResource Muted}" Margin="0,8,0,0"
+                                                   Visibility="{Binding HasRows, Converter={StaticResource InverseBoolToVisibility}}" />
                                     </StackPanel>
                                 </Border>
                             </DataTemplate>

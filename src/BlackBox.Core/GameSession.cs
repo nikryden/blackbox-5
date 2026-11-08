@@ -49,6 +49,7 @@ public sealed class GameSession
     private readonly long _startTimestamp;
     private readonly Dictionary<int, PortMarker> _markers = new();
     private readonly HashSet<Cell> _guesses = new();
+    private readonly List<int> _firedPorts = new();
     private TimeSpan? _finalDuration;
     private int _detourCount;
 
@@ -77,6 +78,9 @@ public sealed class GameSession
     public IReadOnlyDictionary<int, PortMarker> Markers => _markers;
 
     public IReadOnlySet<Cell> Guesses => _guesses;
+
+    /// <summary>Ports in the order they were fired (the online service replays them to check the score).</summary>
+    public IReadOnlyList<int> FiredPorts => _firedPorts;
 
     public int RayScore { get; private set; }
 
@@ -113,6 +117,7 @@ public sealed class GameSession
 
         RayResult ray = RayTracer.Trace(Layout, port);
         RaysFired++;
+        _firedPorts.Add(port.Number);
         switch (ray.Outcome)
         {
             case RayOutcome.Hit:

@@ -9,11 +9,17 @@ namespace BlackBox.ViewModels;
 /// <summary>Owns the library and switches between pages.</summary>
 public sealed partial class MainViewModel : ObservableObject
 {
-    public MainViewModel(GameLibrary library, IDialogService dialogs, ISoundService? sounds = null, TimeProvider? time = null)
+    public MainViewModel(GameLibrary library, IDialogService dialogs, ISoundService? sounds = null, TimeProvider? time = null, OnlineService? online = null)
     {
         Library = library;
         Dialogs = dialogs;
         Sounds = sounds ?? new SilentSoundService();
+        Online = online;
+        if (online is not null)
+        {
+            online.LibraryUpdated += (_, _) => RefreshAfterDownload();
+            online.Notice += (_, message) => ShowToast(message);
+        }
         Time = time ?? TimeProvider.System;
         CurrentPage = new HomeViewModel(this);
     }
@@ -24,12 +30,42 @@ public sealed partial class MainViewModel : ObservableObject
 
     public ISoundService Sounds { get; }
 
+    /// <summary>The online scores service (null when not available, e.g. in tests).</summary>
+    public OnlineService? Online { get; }
+
     public TimeProvider Time { get; }
 
     public AppSettings Settings => Library.Settings;
 
     [ObservableProperty]
     public partial PageViewModel CurrentPage { get; private set; }
+
+    /// <summary>A short message shown at the top of the window, or null.</summary>
+    [ObservableProperty]
+    public partial string? Toast { get; private set; }
+
+    private int _toastNumber;
+
+    public static readonly TimeSpan ToastDuration = TimeSpan.FromSeconds(10);
+
+    /// <summary>Shows a message at the top of the window for 10 seconds.</summary>
+    public async void ShowToast(string message)
+    {
+        int number = ++_toastNumber;
+        Toast = message;
+        await Task.Delay(ToastDuration, Time);
+        if (number == _toastNumber)
+        {
+            Toast = null;
+        }
+    }
+
+    [CommunityToolkit.Mvvm.Input.RelayCommand]
+    private void CloseToast()
+    {
+        _toastNumber++;
+        Toast = null;
+    }
 
     /// <summary>Raised when a page asks to quit the app.</summary>
     public event EventHandler? CloseRequested;
@@ -46,6 +82,24 @@ public sealed partial class MainViewModel : ObservableObject
         // Background music plays during games; it keeps going from one game to the next.
         Sounds.SetMusicWanted(page is GameViewModel);
         return true;
+    }
+
+    /// <summary>After online games were downloaded, rebuilds the page on screen if it shows the library's games.</summary>
+    private void RefreshAfterDownload()
+    {
+        PageViewModel? fresh = CurrentPage switch
+        {
+            HomeViewModel => new HomeViewModel(this),
+            LibraryViewModel library => new LibraryViewModel(this, library.SelectedRow?.Game),
+            LeaderboardsViewModel { ShowOnline: false } => new LeaderboardsViewModel(this),
+            _ => null, // games, the editor and settings are left alone
+        };
+        if (fresh is not null)
+        {
+            var previous = CurrentPage;
+            CurrentPage = fresh;
+            previous.OnLeft();
+        }
     }
 
     public void ShowHome() => Navigate(new HomeViewModel(this));

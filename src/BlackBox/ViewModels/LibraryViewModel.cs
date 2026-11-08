@@ -222,6 +222,7 @@ public sealed partial class LibraryViewModel : PageViewModel
         }
         _main.Library.Rename(row.Game, name);
         _main.SaveLibrary();
+        _main.Online?.GameRenamed(row.Game);
         row.Refresh();
         GamesView.Refresh();
     }
@@ -235,8 +236,15 @@ public sealed partial class LibraryViewModel : PageViewModel
         {
             return;
         }
+        // The creator may also remove the game (and everyone's scores for it) from the online service.
+        bool online = _main.Online?.IsLocalCreator(row.Game) == true &&
+                      _main.Dialogs.Confirm("Delete online too?", $"\"{row.Game.Name}\" was made by {row.Game.Author}. Also delete it from the online service, with everyone's scores for it?");
         _main.Library.Delete(row.Game);
         _main.SaveLibrary();
+        if (online)
+        {
+            _main.Online!.GameDeletedOnline(row.Game);
+        }
         Rows.Remove(row);
         SelectedRow = GamesView.Cast<GameRow>().FirstOrDefault();
         UpdateSummary();
@@ -285,7 +293,15 @@ public sealed partial class LibraryViewModel : PageViewModel
     [RelayCommand]
     private void Back() => _main.ShowHome();
 
-    public override void OnLeft() => _main.SaveLibrary();
+    public SyncBarViewModel Sync => _sync ??= new SyncBarViewModel(_main.Online);
+
+    private SyncBarViewModel? _sync;
+
+    public override void OnLeft()
+    {
+        _sync?.Dispose();
+        _main.SaveLibrary();
+    }
 }
 
 /// <summary>A game as shown in the library table.</summary>
@@ -323,6 +339,19 @@ public sealed class GameRow(SavedGame game, DateTimeOffset now) : ObservableObje
     public string Author => string.IsNullOrEmpty(Game.Author) ? "-" : Game.Author;
 
     public bool IsSolved => Game.SolvedCount > 0;
+
+    /// <summary>Downloaded from the web (made on another computer).</summary>
+    public bool FromWeb => Game.FromServer;
+
+    /// <summary>Exists on the web.</summary>
+    public bool OnWeb => Game.OnServer || Game.FromServer;
+
+    public string WebStatus => (FromWeb, OnWeb) switch
+    {
+        (true, _) => "Downloaded from the web",
+        (false, true) => "Made here · on the web",
+        _ => "Only on this computer",
+    };
 
     public void Refresh() => OnPropertyChanged(string.Empty);
 }

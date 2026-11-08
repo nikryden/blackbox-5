@@ -1,0 +1,36 @@
+# Local test server: same layout as one.com (httpd.www/blackbox5 + httpd.private/blackbox), PHP 8.5.
+#   docker compose -f server/dev/docker-compose.yml up -d --build
+#   http://localhost:8088/          public leaderboards
+#   http://localhost:8088/admin     admin
+name: blackbox-dev
+services:
+  db:
+    image: mariadb:11.4
+    environment:
+      MARIADB_DATABASE: blackbox
+      MARIADB_USER: blackbox
+      MARIADB_PASSWORD: blackbox-dev
+      MARIADB_ROOT_PASSWORD: root-dev
+    volumes:
+      - ../private/sql/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    ports:
+      - "3307:3306"
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 3s
+      retries: 30
+
+  web:
+    build:
+      context: .
+      args:
+        PHP_VERSION: "8.5"
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "8088:80"
+    volumes:
+      - ../public:/var/www/site/httpd.www/blackbox5:ro
+      - ../private:/var/www/site/httpd.private/blackbox
+      - ./config.dev.php:/var/www/site/httpd.private/blackbox/config.php:ro

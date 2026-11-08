@@ -18,6 +18,10 @@ Atoms are hidden in an 8×8 box. Fire rays in from the edges, see where they com
   - You can pick a sound for each event or use your own sound files.
   - Background music plays during games.
 - **Import from the 2012 version**: games and scores from the old version are imported on first start.
+- **Online (opt-in)**: share scores and created games with everyone, see online leaderboards, and play games others made.
+  - Each computer registers and must be approved by the administrator.
+  - The server checks every score itself.
+  - Hosted at https://blackbox5.nrc-gbg.se; see [server/DEPLOY.md](server/DEPLOY.md).
 
 ## Build and run
 
@@ -39,6 +43,7 @@ Your games and settings are stored in `%LOCALAPPDATA%\BlackBox\library.json`. To
 | `src/BlackBox` | The WPF app (MVVM with CommunityToolkit.Mvvm). Sound is played with NAudio. |
 | `src/BlackBox/Sounds` | The arrow impact sound and the background music (`musik/`). Any MP3 in that folder is added to the music. |
 | `tests/BlackBox.Core.Tests` | xUnit tests for the core. |
+| `server` | Online service (https://blackbox5.nrc-gbg.se) in PHP 8.5 with MariaDB: a signed REST API (`openapi.yaml`), the public leaderboards and the admin web (login with 2FA) and a first-time setup page. See `server/DEPLOY.md`. |
 | `legacy` | The original 2012 build (`BlackBox.exe`, VB.NET on .NET Framework 4) and its decompiled source, which this version was rebuilt from. |
 
 ## License

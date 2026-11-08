@@ -7,5 +7,23 @@
         WindowStartupLocation="CenterScreen"
         Background="{StaticResource PageBrush}"
         Foreground="{StaticResource PrimaryTextBrush}">
-    <ContentControl Content="{Binding CurrentPage}" Focusable="False" />
+    <Grid>
+        <ContentControl Content="{Binding CurrentPage}" Focusable="False" />
+
+        <!-- Toast: a short message at the top for 10 seconds -->
+        <Border VerticalAlignment="Top" HorizontalAlignment="Center" Margin="0,14,0,0" MaxWidth="560"
+                Background="#F21C2430" BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="1" CornerRadius="8"
+                Padding="14,8,6,8" Visibility="{Binding Toast, Converter={StaticResource NotNullToVisibility}}"
+                AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="{Binding Toast}">
+            <Border.Effect>
+                <DropShadowEffect BlurRadius="16" ShadowDepth="2" Opacity="0.45" />
+            </Border.Effect>
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Content="✕" Style="{StaticResource LinkButton}" Command="{Binding CloseToastCommand}"
+                        Padding="8,0" Margin="8,0,0,0" VerticalAlignment="Center" ToolTip="Close" />
+                <Ellipse Width="8" Height="8" Fill="{StaticResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                <TextBlock Text="{Binding Toast}" TextWrapping="Wrap" VerticalAlignment="Center" FontSize="13" />
+            </DockPanel>
+        </Border>
+    </Grid>
 </Window>

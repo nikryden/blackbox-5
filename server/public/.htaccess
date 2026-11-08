@@ -1,0 +1,19 @@
+# BlackBox online service (Apache, e.g. one.com)
+Options -Indexes
+DirectoryIndex index.php
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    # Static files (assets/) are served directly; everything else goes to index.php.
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteRule ^ index.php [QSA,L]
+</IfModule>
+
+# Never serve anything that is not a page or an asset.
+<FilesMatch "\.(?i:ini|log|sql|md|yaml|yml|json|lock|dist|bak|sh)$">
+    Require all denied
+</FilesMatch>
+
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+</IfModule>

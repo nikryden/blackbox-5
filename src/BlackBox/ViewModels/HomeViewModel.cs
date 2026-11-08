@@ -18,8 +18,8 @@ public sealed partial class HomeViewModel : PageViewModel
         var now = main.Time.GetLocalNow();
         var games = main.Library.Games;
         RecentGames = games
-            .Where(g => g.LastPlayed is not null)
-            .OrderByDescending(g => g.LastPlayed)
+            .Where(g => g.LastPlayedHere is not null)
+            .OrderByDescending(g => g.LastPlayedHere)
             .Take(5)
             .Select(g => new RecentGame(g, now, game => _main.Play(game.Layout, game, SelectedTime.Limit)))
             .ToList();
@@ -133,7 +133,7 @@ public sealed class RecentGame(SavedGame game, DateTimeOffset now, Action<SavedG
 {
     public string Name => game.Name;
 
-    public string Details => $"{Format.Atoms(game.AtomCount)} · {Format.Origin(game.Origin)} · {Format.Relative(game.LastPlayed, now)}";
+    public string Details => $"{Format.Atoms(game.AtomCount)} · {Format.Origin(game.Origin)} · {Format.Relative(game.LastPlayedHere, now)}";
 
     public string Best => game.Best is { } best
         ? $"Best {best.Score} pts · {Format.Duration(best.Duration)}{(string.IsNullOrWhiteSpace(best.Player) ? "" : $" · {best.Player}")}"

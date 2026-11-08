@@ -12,6 +12,8 @@ public enum GameOrigin
     Imported,
     /// <summary>Imported from the 2012 version of BlackBox.</summary>
     Legacy,
+    /// <summary>Downloaded from the online service (made by someone else).</summary>
+    Online,
 }
 
 /// <summary>How a leaderboard is sorted.</summary>
@@ -41,11 +43,21 @@ public sealed class PlayRecord
 
     public int RaysFired { get; set; }
 
+    /// <summary>This play's own ID, sent to the online service so it is never counted twice.</summary>
+    public Guid? ScoreId { get; set; }
+
+    /// <summary>The online service's ID for this play, once it is known to be on the server.</summary>
+    public long? OnlineId { get; set; }
+
+    /// <summary>True for plays downloaded from the online service (played on another computer).</summary>
+    public bool FromOnline { get; set; }
+
     [JsonIgnore]
     public bool IsSolved => Outcome == GameOutcome.Solved;
 
     public static PlayRecord From(GameResult result, string player, TimeSpan? timeLimit, DateTimeOffset playedAt) => new()
     {
+        ScoreId = Guid.NewGuid(),
         PlayedAt = playedAt,
         Player = player,
         Outcome = result.Outcome,
@@ -74,6 +86,13 @@ public sealed class SavedGame
     public string Author { get; set; } = "";
 
     public List<PlayRecord> Plays { get; set; } = new();
+
+    /// <summary>True when the game is known to exist on the online service (seen at the last sync, or uploaded).</summary>
+    public bool OnServer { get; set; }
+
+    /// <summary>True for a game downloaded from the online service (made on another computer).</summary>
+    [JsonIgnore]
+    public bool FromServer => Origin == GameOrigin.Online;
 
     [JsonIgnore]
     public Layout Layout => Layout.Parse(Code);
@@ -123,4 +142,8 @@ public sealed class SavedGame
 
     [JsonIgnore]
     public DateTimeOffset? LastPlayed => Plays.Count == 0 ? null : Plays.Max(p => p.PlayedAt);
+
+    /// <summary>When this game was last played on this computer (downloaded plays don't count).</summary>
+    [JsonIgnore]
+    public DateTimeOffset? LastPlayedHere => Plays.Where(p => !p.FromOnline).Select(p => (DateTimeOffset?)p.PlayedAt).Max();
 }

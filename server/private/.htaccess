@@ -1,0 +1,11 @@
+# This folder holds the code, config.php, sessions and logs. It must never be served to visitors.
+# Best: keep it outside the web folder (one.com: httpd.private). If it is inside the web folder,
+# this file blocks every request to it.
+Require all denied
+
+<IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+</IfModule>
+
+Options -Indexes

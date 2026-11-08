@@ -128,9 +128,11 @@ public sealed partial class EditorViewModel : PageViewModel
         try
         {
             SavedGame game;
+            bool share = false, renamed = false;
             if (_editing is null)
             {
                 game = _main.Library.AddCreated(Name, _layout);
+                share = true;
             }
             else
             {
@@ -140,16 +142,26 @@ public sealed partial class EditorViewModel : PageViewModel
                 {
                     return null;
                 }
+                renamed = _editing.Name != Name.Trim();
                 _main.Library.Rename(_editing, Name);
                 if (layoutChanged)
                 {
                     _main.Library.ChangeLayout(_editing, _layout);
                     _editing.Origin = GameOrigin.Created; // it is no longer the random/imported layout
+                    share = true; // new atoms = a new game online
                 }
                 game = _editing;
             }
             IsDirty = false;
             _main.SaveLibrary();
+            if (share)
+            {
+                _main.Online?.GameCreated(game);
+            }
+            else if (renamed)
+            {
+                _main.Online?.GameRenamed(game);
+            }
             return game;
         }
         catch (LibraryException ex)
