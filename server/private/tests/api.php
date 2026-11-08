@@ -522,6 +522,8 @@ function runApiTests(string $base): void
 
     require_once __DIR__ . '/accounts.php';
     require_once __DIR__ . '/userapi.php';
+    require_once __DIR__ . '/admin.php';
     runAccountTests($base, $db);
     runUserApiTests($base, $db, $fixtures);
+    runAdminTests($base, $db, $browser, $password, $secret);
 }

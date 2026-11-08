@@ -31,6 +31,11 @@ final class Admin
     private const PAGE_SIZE = 50;
 
     private Session $session;
+
+    public function session(): Session
+    {
+        return $this->session;
+    }
     /** @var array<string, mixed>|null */
     private ?array $admin = null;
 
@@ -70,7 +75,6 @@ final class Admin
         $r->post('/admin/admins/{id}/{action}', fn(Request $q, array $a) => $this->adminAction($q, (int)$a['id'], $a['action']));
         $r->get('/admin/account', fn(Request $q) => $this->account($q));
         $r->post('/admin/account/{action}', fn(Request $q, array $a) => $this->accountAction($q, $a['action']));
-        $r->get('/admin/audit', fn(Request $q) => $this->auditLog($q));
     }
 
     // ===== sign in =====
@@ -250,6 +254,7 @@ final class Admin
                         (SELECT COUNT(*) FROM scores) AS scores,
                         (SELECT COUNT(*) FROM scores WHERE added_at > UTC_TIMESTAMP() - INTERVAL 1 DAY) AS scores_today",
             ),
+            'users' => $this->userCounts(),
             'pendingApps' => $this->db->all("SELECT * FROM apps WHERE status = 'pending' ORDER BY created_at LIMIT 20"),
             'latestScores' => $this->db->all(
                 'SELECT s.*, p.name AS player_name, g.name AS game_name FROM scores s
@@ -257,6 +262,28 @@ final class Admin
                  ORDER BY s.added_at DESC LIMIT 15',
             ),
         ]);
+    }
+
+    /** @return array<string, int>|null null before migration 2 */
+    private function userCounts(): ?array
+    {
+        try {
+            $row = $this->db->one(
+                "SELECT COUNT(*) AS total,
+                        SUM(created_at > UTC_TIMESTAMP() - INTERVAL 1 DAY) AS new_today,
+                        SUM(email_verified_at IS NULL) AS unverified,
+                        SUM(status = 'paused') AS paused,
+                        SUM(status = 'banned') AS banned,
+                        SUM(totp_secret IS NOT NULL) AS with_2fa
+                 FROM users",
+            ) ?? [];
+        } catch (\PDOException $e) {
+            if ($e->getCode() === '42S02') {
+                return null;
+            }
+            throw $e;
+        }
+        return array_map('intval', $row);
     }
 
     private function apps(Request $request): Response
@@ -327,10 +354,11 @@ final class Admin
         }
         $total = (int)$this->db->value("SELECT COUNT(*) FROM players p WHERE $where", $params);
         $rows = $this->db->all(
-            "SELECT p.*, a.name AS app_name, a.status AS app_status,
+            "SELECT p.*, a.name AS app_name, a.status AS app_status, u.username,
                     (SELECT COUNT(*) FROM scores s WHERE s.player_id = p.id) AS plays,
                     (SELECT COUNT(*) FROM games g WHERE g.created_by = p.id) AS games
-             FROM players p JOIN apps a ON a.id = p.app_id WHERE $where ORDER BY p.name LIMIT ? OFFSET ?",
+             FROM players p LEFT JOIN apps a ON a.id = p.app_id LEFT JOIN users u ON u.id = p.user_id
+             WHERE $where ORDER BY p.name LIMIT ? OFFSET ?",
             [...$params, self::PAGE_SIZE, ($page - 1) * self::PAGE_SIZE],
         );
         return $this->page('admin/players', [
@@ -343,6 +371,14 @@ final class Admin
     {
         $admin = $this->requireAdmin($request, post: true);
         $player = $this->db->one('SELECT * FROM players WHERE id = ?', [strtolower($id)]) ?? throw HttpError::notFound('Player not found');
+        if ($player['user_id'] !== null && $action !== 'link') {
+            // An account's player is named after the username and removed with the account (Users page).
+            $this->session->flash('error', 'This player belongs to an account. Manage it on the Users page.');
+            return $this->back($request, '/admin/players');
+        }
+        if ($action === 'link') {
+            return $this->linkPlayer($request, $admin, $player);
+        }
         if ($action === 'rename') {
             $name = Validate::name($request->formString('name'), 40);
             if ($name === false) {
@@ -358,6 +394,37 @@ final class Admin
             throw HttpError::notFound();
         }
         $this->audit->log((string)$admin['username'], "player.$action", (string)$player['id'], (string)$player['name'], $request->ip);
+        return $this->back($request, '/admin/players');
+    }
+
+    /**
+     * Moves an old app player's scores and games to an account's player, then removes the old player.
+     * @param array<string, mixed> $admin @param array<string, mixed> $player
+     */
+    private function linkPlayer(Request $request, array $admin, array $player): Response
+    {
+        if ($player['user_id'] !== null) {
+            throw HttpError::notFound();
+        }
+        $target = $this->db->one(
+            'SELECT p.id, u.username FROM users u JOIN players p ON p.user_id = u.id WHERE u.username = ?',
+            [trim($request->formString('username'))],
+        );
+        if ($target === null) {
+            $this->session->flash('error', 'No account with that username.');
+            return $this->back($request, '/admin/players');
+        }
+        [$moved, $duplicates] = $this->db->transaction(function () use ($player, $target): array {
+            // A play sent twice (same client id) exists only once afterwards.
+            $moved = $this->db->run('UPDATE IGNORE scores SET player_id = ? WHERE player_id = ?', [$target['id'], $player['id']])->rowCount();
+            $duplicates = $this->db->run('DELETE FROM scores WHERE player_id = ?', [$player['id']])->rowCount();
+            $this->db->run('UPDATE games SET created_by = ? WHERE created_by = ?', [$target['id'], $player['id']]);
+            $this->db->run('DELETE FROM players WHERE id = ?', [$player['id']]);
+            return [$moved, $duplicates];
+        });
+        $this->audit->log((string)$admin['username'], 'player.link', (string)$player['id'],
+            "{$player['name']} -> {$target['username']} ($moved scores" . ($duplicates ? ", $duplicates duplicates dropped" : '') . ')', $request->ip);
+        $this->session->flash('success', "{$player['name']} is now part of {$target['username']}: $moved scores and their games moved.");
         return $this->back($request, '/admin/players');
     }
 
@@ -533,23 +600,11 @@ final class Admin
         throw HttpError::notFound();
     }
 
-    private function auditLog(Request $request): Response
-    {
-        $this->requireAdmin($request);
-        $page = $request->queryInt('page', 1, 1, 10000);
-        $total = (int)$this->db->value('SELECT COUNT(*) FROM audit_log');
-        return $this->page('admin/audit', [
-            'title' => 'Audit log',
-            'entries' => $this->db->all('SELECT * FROM audit_log ORDER BY id DESC LIMIT ? OFFSET ?', [100, ($page - 1) * 100]),
-            'page' => $page,
-            'pages' => max(1, (int)ceil($total / 100)),
-        ]);
-    }
 
     // ===== helpers =====
 
     /** The signed-in admin; redirects to sign-in otherwise. POST requests must carry the CSRF token. @return array<string, mixed> */
-    private function requireAdmin(Request $request, bool $post = false): array
+    public function requireAdmin(Request $request, bool $post = false): array
     {
         $this->session->start($request);
         if ($post) {
@@ -609,7 +664,7 @@ final class Admin
         return $game ?? throw HttpError::notFound('Game not found');
     }
 
-    private function crypto(): Crypto
+    public function crypto(): Crypto
     {
         return new Crypto($this->config->secretKey());
     }
@@ -629,25 +684,25 @@ final class Admin
         return password_hash($password, $this->algorithm());
     }
 
-    private function url(string $path): string
+    public function url(string $path): string
     {
         return $this->config->basePath() . $path;
     }
 
-    private function redirect(string $path): Response
+    public function redirect(string $path): Response
     {
         return Response::redirect($this->url($path));
     }
 
     /** Back to the page the form was on (only paths inside the admin), or a default. */
-    private function back(Request $request, string $default): Response
+    public function back(Request $request, string $default): Response
     {
         $return = $request->formString('_return');
         return preg_match('~^/admin(/[A-Za-z0-9/_-]*)?(\?[A-Za-z0-9=&%_.-]*)?$~', $return) ? $this->redirect($return) : $this->redirect($default);
     }
 
     /** @param array<string, mixed> $vars */
-    private function page(string $template, array $vars, bool $bare = false): Response
+    public function page(string $template, array $vars, bool $bare = false): Response
     {
         $vars += [
             'csrf' => $this->session->csrf(),

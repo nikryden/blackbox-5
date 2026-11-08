@@ -1,5 +1,5 @@
 <?php
-/** @var string $base @var string $csrf @var array $counts @var list<array> $pendingApps @var list<array> $latestScores */
+/** @var string $base @var string $csrf @var array $counts @var array|null $users @var list<array> $pendingApps @var list<array> $latestScores */
 use function BlackBox\Server\{e, actionButton, duration, shortDate};
 ?>
 <h1>Dashboard</h1>
@@ -10,6 +10,17 @@ use function BlackBox\Server\{e, actionButton, duration, shortDate};
     <a class="stat" href="<?= e($base) ?>/admin/games"><b><?= (int)$counts['games'] ?></b> games</a>
     <span class="stat"><b><?= (int)$counts['scores'] ?></b> plays (<?= (int)$counts['scores_today'] ?> today)</span>
 </div>
+<?php if ($users !== null): ?>
+<div class="stats">
+    <a class="stat" href="<?= e($base) ?>/admin/users"><b><?= $users['total'] ?></b> users (<?= $users['new_today'] ?> new today)</a>
+    <a class="stat" href="<?= e($base) ?>/admin/users?status=unverified"><b><?= $users['unverified'] ?></b> not confirmed</a>
+    <a class="stat <?= $users['paused'] > 0 ? 'attention' : '' ?>" href="<?= e($base) ?>/admin/users?status=paused"><b><?= $users['paused'] ?></b> paused</a>
+    <a class="stat" href="<?= e($base) ?>/admin/users?status=banned"><b><?= $users['banned'] ?></b> banned</a>
+    <a class="stat" href="<?= e($base) ?>/admin/users?status=no2fa"><b><?= $users['total'] - $users['with_2fa'] ?></b> without 2FA</a>
+</div>
+<?php else: ?>
+<div class="flash info">The database needs an update for user accounts. <a href="<?= e($base) ?>/admin/settings#database">Settings → Apply migrations</a></div>
+<?php endif; ?>
 
 <section class="card">
     <h2>Apps waiting for approval</h2>

@@ -62,6 +62,16 @@ final class Migrator
         return $applied;
     }
 
+    /** MariaDB 10.6+ or MySQL 8+ (from SELECT VERSION()). */
+    public static function serverVersionOk(string $version): bool
+    {
+        if (!preg_match('/^(\d+)\.(\d+)/', $version, $m)) {
+            return false;
+        }
+        [$major, $minor] = [(int)$m[1], (int)$m[2]];
+        return stripos($version, 'mariadb') !== false ? ($major > 10 || ($major === 10 && $minor >= 6)) : $major >= 8;
+    }
+
     /**
      * Splits an SQL file into statements: comment lines are dropped, statements end with ';' at a line end.
      * @return list<string>

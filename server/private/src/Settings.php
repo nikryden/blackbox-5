@@ -12,16 +12,16 @@ final class Settings
     public const REGISTRATION_OPEN = 'registration_open';
     public const REQUIRE_APP_APPROVAL = 'require_app_approval';
     public const REQUIRE_USER_2FA = 'require_user_2fa';
-    public const MAIL_FROM = 'mail_from';
-    public const MAIL_FROM_NAME = 'mail_from_name';
+    /** The public address of the site; overrides config site_url when set. */
+    public const SITE_URL = 'site_url';
+    /** E-mail settings saved on the admin Settings page (override config 'mail'; the password is encrypted). */
+    public const MAIL_KEYS = ['transport', 'host', 'port', 'encryption', 'username', 'password', 'from', 'from_name'];
 
     /** Values used when a setting is missing. */
     private const DEFAULTS = [
         self::REGISTRATION_OPEN => '1',
         self::REQUIRE_APP_APPROVAL => '0',
         self::REQUIRE_USER_2FA => '0',
-        self::MAIL_FROM => '',
-        self::MAIL_FROM_NAME => 'BlackBox',
     ];
 
     /** @var array<string, string>|null */
@@ -62,6 +62,31 @@ final class Settings
             [$name, $value, now(), $by],
         );
         $this->values = null;
+    }
+
+    /**
+     * Mail settings: config 'mail', with anything saved on the admin Settings page on top.
+     * @param array<string, mixed> $fromConfig
+     * @return array<string, mixed>
+     */
+    public function mail(array $fromConfig, \BlackBox\Server\Security\Crypto $crypto): array
+    {
+        $mail = $fromConfig;
+        foreach (self::MAIL_KEYS as $key) {
+            $value = $this->get('mail_' . $key);
+            if ($value === '') {
+                continue;
+            }
+            if ($key === 'password') {
+                try {
+                    $value = $crypto->decrypt($value);
+                } catch (\RuntimeException) {
+                    continue;
+                }
+            }
+            $mail[$key] = $key === 'port' ? (int)$value : $value;
+        }
+        return $mail;
     }
 
     /** @return array<string, string> */
