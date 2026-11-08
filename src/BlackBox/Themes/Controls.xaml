@@ -208,6 +208,24 @@
         </Border>
     </ControlTemplate>
 
+    <!-- "Sync" with the online service (DataContext: SyncBarViewModel). Hidden while online is off. -->
+    <BooleanToVisibilityConverter x:Key="SyncBarVisibility" />
+    <ControlTemplate x:Key="SyncBar" TargetType="ContentControl">
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center"
+                    Visibility="{Binding IsVisible, Converter={StaticResource SyncBarVisibility}}">
+            <TextBlock Text="{Binding Status}" Foreground="{StaticResource SecondaryTextBrush}" FontSize="12"
+                       VerticalAlignment="Center" Margin="0,0,10,0" MaxWidth="320" TextTrimming="CharacterEllipsis"
+                       ToolTip="{Binding Status}" />
+            <Button Command="{Binding SyncCommand}" Style="{StaticResource FlatButton}" Padding="12,4"
+                    ToolTip="Send your results and download all online games and results" AutomationProperties.Name="Sync">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="&#xE895;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" VerticalAlignment="Center" />
+                    <TextBlock Text="Sync" Margin="8,0,0,0" />
+                </StackPanel>
+            </Button>
+        </StackPanel>
+    </ControlTemplate>
+
     <!-- One leaderboard line (LeaderRow): rank badge, player, score, time. Gold/silver/bronze for the top three. -->
     <DataTemplate x:Key="LeaderRowTemplate">
         <Border x:Name="Row" CornerRadius="6" Padding="6,4" Margin="0,1" Background="Transparent"

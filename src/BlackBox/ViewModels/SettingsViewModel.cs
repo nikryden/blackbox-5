@@ -21,9 +21,139 @@ public sealed partial class SettingsViewModel : PageViewModel
         MusicEnabled = main.Settings.MusicEnabled;
         MusicVolume = Math.Round(main.Settings.MusicVolume * 100);
         Effects = Enum.GetValues<SoundEffect>().Select(e => new EffectSoundRow(e, main)).ToList();
+        if (main.Online is { } online)
+        {
+            ServerUrl = online.ServerUrl;
+            online.Changed += OnOnlineChanged;
+        }
     }
 
     public IReadOnlyList<EffectSoundRow> Effects { get; }
+
+    // ----- online -----
+
+    public bool OnlineAvailable => _main.Online is not null;
+
+    public bool OnlineEnabled
+    {
+        get => _main.Online?.IsEnabled == true;
+        set
+        {
+            if (_main.Online is null || value == OnlineEnabled) return;
+            _main.Online.SetEnabled(value);
+            if (value && _main.Online.State == OnlineState.NotRegistered)
+            {
+                _ = RunOnline(() => _main.Online.RefreshStatusAsync());
+            }
+        }
+    }
+
+    [ObservableProperty]
+    public partial string ServerUrl { get; set; } = "";
+
+    partial void OnServerUrlChanged(string value)
+    {
+        if (_main.Online is not null && Uri.TryCreate(value.Trim(), UriKind.Absolute, out _))
+        {
+            _main.Online.SetServerUrl(value);
+        }
+    }
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(RegisterCommand), nameof(CheckStatusCommand), nameof(SyncNowCommand))]
+    public partial bool IsOnlineBusy { get; private set; }
+
+    public OnlineState OnlineState => _main.Online?.State ?? OnlineState.Off;
+
+    public string OnlineStatusTitle => OnlineState switch
+    {
+        OnlineState.Off => "Online is off",
+        OnlineState.NotRegistered => "Not registered yet",
+        OnlineState.Pending => "Waiting for approval",
+        OnlineState.Approved => "Connected",
+        OnlineState.Rejected => "Not approved",
+        _ => "Access revoked",
+    };
+
+    public string OnlineStatusText
+    {
+        get
+        {
+            var online = _main.Online;
+            if (online is null) return "";
+            string text = OnlineState switch
+            {
+                OnlineState.Off => "Turn it on to share your scores and games and to see online leaderboards. Nothing is sent before that.",
+                OnlineState.NotRegistered => "Press Register. The administrator then approves this computer.",
+                OnlineState.Pending => "The administrator has been asked to approve this computer. Scores are kept and sent once approved.",
+                OnlineState.Approved => online.Waiting == 0
+                    ? "Your scores and games are shared." + (online.LastSync is { } t ? $" Last sent {t:HH:mm}." : "")
+                    : $"{online.Waiting} waiting to be sent.",
+                OnlineState.Rejected => "The administrator did not approve this computer.",
+                _ => "The administrator has turned off access for this computer.",
+            };
+            if (online.State is OnlineState.Pending or OnlineState.NotRegistered && online.Waiting > 0)
+            {
+                text += $" {online.Waiting} waiting to be sent.";
+            }
+            return online.LastError is { } error ? $"{text}\n⚠ {error}" : text;
+        }
+    }
+
+    public string AppIdText => _main.Online?.AppId is { } id ? $"App ID: {id}" : "";
+
+    public bool CanRegister => OnlineState is OnlineState.NotRegistered;
+
+    private bool CanUseOnline() => OnlineEnabled && !IsOnlineBusy;
+
+    [RelayCommand(CanExecute = nameof(CanUseOnline))]
+    private Task Register() => RunOnline(() => _main.Online!.RegisterAsync());
+
+    [RelayCommand(CanExecute = nameof(CanUseOnline))]
+    private Task CheckStatus() => RunOnline(async () =>
+    {
+        await _main.Online!.RefreshStatusAsync();
+        await _main.Online.SyncAllAsync();
+    });
+
+    [RelayCommand(CanExecute = nameof(CanUseOnline))]
+    private Task SyncNow() => RunOnline(() => _main.Online!.SyncAllAsync());
+
+    [RelayCommand]
+    private void NewKey()
+    {
+        if (_main.Online is null) return;
+        if (_main.Dialogs.Confirm("New key", "Make a new key for this computer? Do this only if the administrator chose \"Allow new key\". You must then register and be approved again."))
+        {
+            _main.Online.ResetKey();
+        }
+    }
+
+    private async Task RunOnline(Func<Task> work)
+    {
+        IsOnlineBusy = true;
+        try
+        {
+            await work();
+        }
+        finally
+        {
+            IsOnlineBusy = false;
+        }
+    }
+
+    private void OnOnlineChanged(object? sender, EventArgs e)
+    {
+        OnPropertyChanged(nameof(OnlineEnabled));
+        OnPropertyChanged(nameof(OnlineState));
+        OnPropertyChanged(nameof(OnlineStatusTitle));
+        OnPropertyChanged(nameof(OnlineStatusText));
+        OnPropertyChanged(nameof(AppIdText));
+        OnPropertyChanged(nameof(CanRegister));
+        RegisterCommand.NotifyCanExecuteChanged();
+        CheckStatusCommand.NotifyCanExecuteChanged();
+        SyncNowCommand.NotifyCanExecuteChanged();
+    }
 
     // ----- players -----
 
@@ -63,6 +193,7 @@ public sealed partial class SettingsViewModel : PageViewModel
         if (name is null || name.Trim() == row.Name) return;
         _main.Library.RenamePlayer(row.Name, name);
         _main.SaveLibrary();
+        _main.Online?.PlayerRenamed(name.Trim());
         RefreshPlayers();
     }
 
@@ -141,6 +272,10 @@ public sealed partial class SettingsViewModel : PageViewModel
 
     public override void OnLeft()
     {
+        if (_main.Online is { } online)
+        {
+            online.Changed -= OnOnlineChanged;
+        }
         _main.SaveLibrary();
         _main.Sounds.DeleteUnusedFiles();
     }

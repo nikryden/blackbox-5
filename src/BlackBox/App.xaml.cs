@@ -9,10 +9,12 @@ namespace BlackBox;
 public partial class App : Application
 {
     private ISoundService? _sounds;
+    private OnlineService? _online;
 
     protected override void OnExit(ExitEventArgs e)
     {
         _sounds?.Dispose();
+        _online?.Dispose();
         base.OnExit(e);
     }
 
@@ -27,9 +29,13 @@ public partial class App : Application
         library.Load();
 
         _sounds = SoundService.Create(library.Settings);
-        var main = new MainViewModel(library, new DialogService(), _sounds);
+        _online = new OnlineService(library);
+        var main = new MainViewModel(library, new DialogService(), _sounds, online: _online);
         var window = new MainWindow { DataContext = main };
         MainWindow = window;
         window.Show();
+
+        // Send what is waiting and download all online games and results (only if online is turned on).
+        _ = _online.SyncAllAsync();
     }
 }

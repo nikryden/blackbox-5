@@ -304,6 +304,7 @@ public sealed partial class GameViewModel : PageViewModel
         var play = PlayRecord.From(result, Player, _session.TimeLimit, _main.Time.GetLocalNow());
         _main.Library.RecordPlay(_game, play);
         _main.SaveLibrary();
+        _main.Online?.ScoreFinished(_game, play, _session.FiredPorts, _session.Guesses.Select(c => c.ToString()));
 
         _latest = play;
         BuildLeaderboard();
@@ -431,6 +432,7 @@ public sealed partial class GameViewModel : PageViewModel
         }
         _main.Library.Rename(game, name);
         _main.SaveLibrary();
+        _main.Online?.GameRenamed(game);
         Title = game.Name;
         OnPropertyChanged(nameof(Title));
         SavedAs = $"Saved in your library as \"{game.Name}\"";

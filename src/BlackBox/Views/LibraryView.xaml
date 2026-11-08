@@ -11,6 +11,7 @@
         <!-- Header -->
         <DockPanel>
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                <ContentControl Template="{StaticResource SyncBar}" DataContext="{Binding Sync}" Focusable="False" Margin="0,0,12,0" />
                 <Button Content="Leaderboards" Style="{StaticResource FlatButton}" Command="{Binding OpenLeaderboardsCommand}" Margin="0,0,8,0" />
                 <Button Content="Add a game code" Style="{StaticResource FlatButton}" Command="{Binding ImportCodeCommand}" Margin="0,0,8,0" />
                 <Button Content="Create a game" Style="{StaticResource FlatButton}" Command="{Binding NewGameCommand}" />
@@ -55,7 +56,17 @@
 
             <!-- Table of games -->
             <DockPanel>
-                <TextBlock DockPanel.Dock="Bottom" Text="{Binding ShownText}" Style="{StaticResource Muted}" Margin="2,8,0,0" FontSize="12" />
+                <DockPanel DockPanel.Dock="Bottom" Margin="2,8,0,0">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Ellipse Width="8" Height="8" Fill="#FF4C9AFF" Margin="0,0,5,0" />
+                        <TextBlock Text="Downloaded from the web" Style="{StaticResource Muted}" FontSize="12" Margin="0,0,14,0" />
+                        <Ellipse Width="8" Height="8" Fill="#FF3DD68C" Margin="0,0,5,0" />
+                        <TextBlock Text="On the web" Style="{StaticResource Muted}" FontSize="12" Margin="0,0,14,0" />
+                        <Ellipse Width="8" Height="8" Fill="#FF3A4456" Margin="0,0,5,0" />
+                        <TextBlock Text="Not on the web" Style="{StaticResource Muted}" FontSize="12" />
+                    </StackPanel>
+                    <TextBlock Text="{Binding ShownText}" Style="{StaticResource Muted}" FontSize="12" />
+                </DockPanel>
                 <Grid>
                     <DataGrid x:Name="Games" ItemsSource="{Binding GamesView}" SelectedItem="{Binding SelectedRow}"
                               AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single"
@@ -64,6 +75,40 @@
                               MouseDoubleClick="Games_MouseDoubleClick">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="1.5*" MinWidth="140" />
+                            <DataGridTemplateColumn Header="Web" Width="Auto" SortMemberPath="WebStatus">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center"
+                                                    Background="Transparent" ToolTip="{Binding WebStatus}"
+                                                    AutomationProperties.Name="{Binding WebStatus}">
+                                            <Ellipse Width="9" Height="9" Margin="0,0,5,0">
+                                                <Ellipse.Style>
+                                                    <Style TargetType="Ellipse">
+                                                        <Setter Property="Fill" Value="#FF3A4456" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding FromWeb}" Value="True">
+                                                                <Setter Property="Fill" Value="#FF4C9AFF" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Ellipse.Style>
+                                            </Ellipse>
+                                            <Ellipse Width="9" Height="9" Margin="0">
+                                                <Ellipse.Style>
+                                                    <Style TargetType="Ellipse">
+                                                        <Setter Property="Fill" Value="#FF3A4456" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding OnWeb}" Value="True">
+                                                                <Setter Property="Fill" Value="#FF3DD68C" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Ellipse.Style>
+                                            </Ellipse>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
                             <DataGridTextColumn Header="Type" Binding="{Binding Origin}" Width="Auto" />
                             <DataGridTextColumn Header="Atoms" Binding="{Binding Atoms}" Width="Auto" />
                             <DataGridTextColumn Header="Plays" Binding="{Binding Plays}" Width="Auto" />
