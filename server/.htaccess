@@ -1,0 +1,13 @@
+# Only for a site whose web folder holds the whole server/ folder (public/, private/, dev/ side by side).
+# It serves public/ at the root, so https://site/ is the front page and nothing outside public/ can be reached.
+# Not needed when public/ itself is the web folder (the layout in DEPLOY.md).
+Options -Indexes
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteRule ^(?!public/)(.*)$ public/$1 [L]
+</IfModule>
+
+<IfModule !mod_rewrite.c>
+    Require all denied
+</IfModule>

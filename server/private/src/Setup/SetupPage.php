@@ -20,7 +20,10 @@ final class SetupPage
 
     public function __construct(private readonly string $privateDir, private readonly string $setupFile)
     {
-        $this->base = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '/')), '/');
+        // From the address the visitor used (not the file's place on disk), so a site that serves public/ at
+        // the root through ../.htaccess gets base_path '' instead of '/public'.
+        $path = (string)parse_url((string)($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH);
+        $this->base = rtrim(str_replace('\\', '/', dirname($path === '' ? '/' : $path)), '/');
         $this->https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || (int)($_SERVER['SERVER_PORT'] ?? 0) === 443;
     }
 

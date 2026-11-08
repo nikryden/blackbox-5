@@ -34,6 +34,9 @@ httpd.private/blackbox/             <- contents of server/private   (bootstrap.p
 - **The sounds** are not stored twice in the repository: copy `src/BlackBox/Sounds/arrow-impact.mp3` and the
   `src/BlackBox/Sounds/musik` folder into `assets/sounds/`. Any MP3 in `assets/sounds/musik` becomes background music.
 - **Don't upload** `private/tests/`; it isn't needed on the server.
+- **Or upload the whole `server` folder** into the subdomain's folder (`public/`, `private/` side by side) together
+  with `server/.htaccess`. That file serves `public/` at the root of the site, and nothing else can be reached
+  (`private/` answers 403). `config.php` must then have `'base_path' => ''`. Don't upload `dev/`.
 - **If the subdomain's folder isn't `httpd.www/blackbox5`**, upload the public files to the subdomain's folder instead. `index.php` looks for the private files in `../../httpd.private/blackbox` and `../httpd.private/blackbox`.
 
 ## 3. A new site: run the setup page right away
