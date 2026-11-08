@@ -80,6 +80,177 @@ public sealed class GameLibraryTests : IDisposable
     }
 
     [Fact]
+    public void Every_player_has_a_stable_online_id_that_survives_rename_and_reload()
+    {
+        var library = NewLibrary();
+        library.AddPlayer("Ada");
+        Guid id = library.PlayerId("Ada");
+        Assert.NotEqual(Guid.Empty, id);
+        Assert.Equal(id, library.PlayerId("ada"));
+        library.RenamePlayer("Ada", "Ada L");
+        Assert.Equal(id, library.PlayerId("Ada L"));
+        Assert.Equal("Ada L", library.PlayerName(id));
+        library.Settings.Online.Enabled = true;
+        library.Settings.Online.AppId = Guid.NewGuid();
+        library.Save();
+
+        var reloaded = NewLibrary();
+        Assert.Equal(id, reloaded.PlayerId("Ada L"));
+        Assert.True(reloaded.Settings.Online.Enabled);
+        Assert.Equal(library.Settings.Online.AppId, reloaded.Settings.Online.AppId);
+        Assert.All(reloaded.Players, p => Assert.NotEqual(Guid.Empty, reloaded.PlayerId(p)));
+        Assert.Equal(reloaded.Players.Count, reloaded.Players.Select(reloaded.PlayerId).Distinct().Count());
+
+        reloaded.RemovePlayer("Ada L");
+        Assert.Null(reloaded.PlayerName(id));
+    }
+
+    [Fact]
+    public void Online_server_defaults_to_the_blackbox5_domain_and_old_addresses_are_moved()
+    {
+        const string expected = "https://blackbox5.nrc-gbg.se/public";
+        var library = NewLibrary();
+        Assert.Equal(expected, library.Settings.Online.ServerUrl);
+        foreach (string old in new[] { "https://nrc-gbg.se/blackbox/", "https://blackbox5.nrc-gbg.se", "https://blackbox5.nrc-gbg.se/public/api/v1" })
+        {
+            library.Settings.Online.ServerUrl = old;
+            library.Save();
+            Assert.Equal(expected, NewLibrary().Settings.Online.ServerUrl);
+        }
+
+        library.Settings.Online.ServerUrl = "http://127.0.0.1:8088";
+        library.Save();
+        Assert.Equal("http://127.0.0.1:8088", NewLibrary().Settings.Online.ServerUrl); // a chosen address is kept
+    }
+
+    private static Online.ScoreInfo Remote(long id, string player, int score, int ms, Guid? scoreId = null, string outcome = "Solved") =>
+        new(id, scoreId ?? Guid.NewGuid(), null, "", Guid.NewGuid(), player, outcome, score, ms, null, 3, DateTimeOffset.UtcNow);
+
+    private static Online.SyncGame RemoteGame(Layout layout, string name, string creator, params Online.ScoreInfo[] scores) =>
+        new(layout.Code, name, "Created", layout.Count, new Online.CreatorInfo(Guid.NewGuid(), creator), DateTimeOffset.UtcNow, scores.ToList());
+
+    [Fact]
+    public void Sync_marks_which_games_are_on_the_web_and_the_mark_is_saved()
+    {
+        var library = NewLibrary();
+        var mine = library.AddCreated("Mine", L((1, 1)));
+        var onlyHere = library.AddCreated("Only here", L((3, 3)));
+        library.MergeOnline([RemoteGame(L((1, 1)), "Mine", "Nik"), RemoteGame(L((2, 2), (5, 5)), "Bob's", "Bob")]);
+
+        Assert.True(mine.OnServer);
+        Assert.False(mine.FromServer);
+        Assert.False(onlyHere.OnServer);
+        var theirs = library.Games.Single(g => g.Name == "Bob's");
+        Assert.True(theirs.OnServer && theirs.FromServer);
+
+        library.Save();
+        var reloaded = NewLibrary();
+        Assert.True(reloaded.Games.Single(g => g.Name == "Mine").OnServer);
+
+        // Deleted on the server: no longer marked.
+        reloaded.MergeOnline([]);
+        Assert.False(reloaded.Games.Single(g => g.Name == "Mine").OnServer);
+    }
+
+    [Fact]
+    public void Downloaded_games_and_results_join_the_library_and_leaderboards()
+    {
+        var library = NewLibrary();
+        var theirs = L((2, 2), (5, 5));
+        var result = library.MergeOnline([RemoteGame(theirs, "Bob's puzzle", "Bob", Remote(1, "Bob", 6, 40_000), Remote(2, "Cy", 9, 30_000))]);
+
+        Assert.Equal(new OnlineMergeResult(1, 0, 2, 0, 1), result);
+        var game = Assert.Single(library.Games);
+        Assert.Equal(GameOrigin.Online, game.Origin);
+        Assert.Equal("Bob's puzzle", game.Name);
+        Assert.Equal("Bob", game.Author);
+        Assert.All(game.Plays, p => Assert.True(p.FromOnline));
+        Assert.Equal(["Bob", "Cy"], game.Leaderboard.Select(p => p.Player));
+        Assert.Null(game.LastPlayedHere); // not on the "recently played" list
+        Assert.Contains(library.Standings(), s => s.Player == "Bob" && s.FirstPlaces == 1);
+
+        // A second sync with the same data changes nothing.
+        Assert.Equal(new OnlineMergeResult(0, 0, 0, 0, 1), library.MergeOnline([RemoteGame(theirs, "Bob's puzzle", "Bob", Remote(1, "Bob", 6, 40_000), Remote(2, "Cy", 9, 30_000))]));
+        Assert.Equal(2, game.Plays.Count);
+    }
+
+    [Fact]
+    public void My_own_results_coming_back_from_the_server_are_not_added_twice()
+    {
+        var library = NewLibrary();
+        var layout = L((1, 1));
+        var game = library.AddCreated("Mine", layout);
+        var mine = Solved("Nik", 4, 20);
+        mine.ScoreId = Guid.NewGuid();
+        var older = Solved("Nik", 7, 50); // from before plays had an ID: matched by its details
+        library.RecordPlay(game, mine);
+        library.RecordPlay(game, older);
+
+        var result = library.MergeOnline([RemoteGame(layout, "Mine", "Nik",
+            Remote(10, "Nik", 4, 20_000, mine.ScoreId), Remote(11, "Nik", 7, 50_000), Remote(12, "Ada", 5, 25_000))]);
+
+        Assert.Equal(1, result.PlaysAdded);
+        Assert.Equal(3, game.Plays.Count);
+        Assert.Equal(10, mine.OnlineId);
+        Assert.Equal(11, older.OnlineId);
+        Assert.Equal(GameOrigin.Created, game.Origin); // my own game stays mine
+        Assert.Equal("Mine", game.Name);
+    }
+
+    [Fact]
+    public void Renames_and_deletions_on_the_server_are_followed()
+    {
+        var library = NewLibrary();
+        var kept = L((3, 3));
+        var gone = L((4, 4));
+        var playedHere = L((6, 6));
+        library.MergeOnline([
+            RemoteGame(kept, "Old name", "Bob", Remote(1, "Bob", 6, 40_000), Remote(2, "Cy", 9, 30_000)),
+            RemoteGame(gone, "Deleted soon", "Bob", Remote(3, "Bob", 6, 40_000)),
+            RemoteGame(playedHere, "Played here", "Bob"),
+        ]);
+        library.RecordPlay(library.FindByLayout(playedHere)!, Solved("Nik", 3, 10));
+
+        var result = library.MergeOnline([
+            RemoteGame(kept, "New name", "Bob", Remote(1, "Bobby", 6, 40_000)), // Cy's score was deleted, Bob renamed
+        ]);
+
+        var keptGame = library.FindByLayout(kept)!;
+        Assert.Equal("New name", keptGame.Name);
+        Assert.Equal("Bobby", Assert.Single(keptGame.Plays).Player);
+        Assert.Null(library.FindByLayout(gone));                 // deleted online, never played here
+        Assert.NotNull(library.FindByLayout(playedHere));        // deleted online, but played here: kept
+        Assert.Equal(1, result.GamesRemoved);
+        Assert.Equal(2, result.PlaysRemoved);
+    }
+
+    [Fact]
+    public void Downloaded_games_get_a_unique_name_and_survive_reload()
+    {
+        var library = NewLibrary();
+        library.AddCreated("Puzzle", L((0, 0)));
+        library.MergeOnline([RemoteGame(L((7, 7)), "Puzzle", "Bob", Remote(1, "Bob", 6, 40_000))]);
+        library.Save();
+
+        var reloaded = NewLibrary();
+        var online = reloaded.Games.Single(g => g.Origin == GameOrigin.Online);
+        Assert.Equal("Puzzle (2)", online.Name);
+        var play = Assert.Single(online.Plays);
+        Assert.True(play.FromOnline);
+        Assert.Equal(1, play.OnlineId);
+    }
+
+    [Fact]
+    public void Session_records_the_order_rays_were_fired()
+    {
+        var session = new GameSession(L((3, 3)));
+        session.Fire(new Port(5));
+        session.Fire(new Port(30));
+        session.Fire(new Port(5)); // already used: ignored
+        Assert.Equal([5, 30], session.FiredPorts);
+    }
+
+    [Fact]
     public void Player_names_must_be_unique_and_not_empty()
     {
         var library = NewLibrary();

@@ -35,6 +35,11 @@ public sealed class AppSettings
     /// <summary>Per-effect sound choices, keyed by <see cref="SoundEffect"/> name. Missing entries use the defaults.</summary>
     public Dictionary<string, EffectSound> Sounds { get; set; } = new();
 
+    /// <summary>The GUID of each player (by name), used as their ID in the online service.</summary>
+    public Dictionary<string, Guid> PlayerIds { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public OnlineSettings Online { get; set; } = new();
+
     public SoundSource GetSoundSource(SoundEffect effect) =>
         Sounds.TryGetValue(effect.ToString(), out var sound) && SoundSource.TryParse(sound.Source, out var source)
             ? source.Value
@@ -50,6 +55,37 @@ public sealed class AppSettings
     public void ResetSound(SoundEffect effect) => Sounds.Remove(effect.ToString());
 }
 
+/// <summary>Settings for the online scores and leaderboards service.</summary>
+public sealed class OnlineSettings
+{
+    public const string DefaultServer = "https://blackbox5.nrc-gbg.se/public";
+
+    /// <summary>Earlier default addresses; settings that still have one are moved to <see cref="DefaultServer"/>.</summary>
+    internal static readonly string[] OldDefaultServers = ["https://nrc-gbg.se/blackbox", "https://blackbox5.nrc-gbg.se"];
+
+    /// <summary>The site address as stored: no trailing slash and without "/api/v1" (the client adds that).</summary>
+    public static string Normalize(string url)
+    {
+        url = url.Trim().TrimEnd('/');
+        if (url.EndsWith("/api/v1", StringComparison.OrdinalIgnoreCase))
+        {
+            url = url[..^"/api/v1".Length];
+        }
+        return url;
+    }
+
+    /// <summary>Off until the user turns it on; nothing is sent before that.</summary>
+    public bool Enabled { get; set; }
+
+    public string ServerUrl { get; set; } = DefaultServer;
+
+    /// <summary>This installation's ID; created the first time online is turned on.</summary>
+    public Guid? AppId { get; set; }
+
+    /// <summary>Last known registration status: "", "pending", "approved", "rejected" or "revoked".</summary>
+    public string Status { get; set; } = "";
+}
+
 public sealed class EffectSound
 {
     /// <summary>A <see cref="SoundSource"/> in text form.</summary>
@@ -57,6 +93,9 @@ public sealed class EffectSound
 
     public double Volume { get; set; } = 1.0;
 }
+
+/// <summary>What a download from the online service changed.</summary>
+public sealed record OnlineMergeResult(int GamesAdded, int GamesRemoved, int PlaysAdded, int PlaysRemoved, int GamesOnServer);
 
 /// <summary>One player's overall results across the library.</summary>
 public sealed record PlayerStanding(string Player, int FirstPlaces, int GamesSolved, int Plays);
@@ -242,6 +281,110 @@ public sealed class GameLibrary
             .ToList();
     }
 
+    // ----- online -----
+
+    /// <summary>
+    /// Merges a full download from the online service: new games are added (origin Online), every play from the
+    /// server becomes a play here (this computer's own plays are recognised and not added twice), and plays and
+    /// games that were deleted on the server are removed again. Games made or played here are never removed.
+    /// </summary>
+    public OnlineMergeResult MergeOnline(IReadOnlyList<Online.SyncGame> serverGames)
+    {
+        int gamesAdded = 0, gamesRemoved = 0, playsAdded = 0, playsRemoved = 0;
+        var onServer = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var remote in serverGames)
+        {
+            if (!Layout.TryParse(remote.Code, out var layout))
+            {
+                continue;
+            }
+            onServer.Add(layout.Code);
+            var game = FindByLayout(layout);
+            string remoteName = string.IsNullOrWhiteSpace(remote.Name) ? "Online game" : remote.Name.Trim();
+            if (remoteName.Length > 60) remoteName = remoteName[..60];
+            if (game is null)
+            {
+                game = new SavedGame
+                {
+                    Name = UniqueName(remoteName),
+                    Code = layout.Code,
+                    Origin = GameOrigin.Online,
+                    CreatedAt = remote.CreatedAt,
+                    Author = remote.CreatedBy?.Name ?? "",
+                };
+                _games.Add(game);
+                gamesAdded++;
+            }
+            else if (game.Origin == GameOrigin.Online)
+            {
+                // Someone else's game: follow renames on the server.
+                if (game.Name != remoteName && !NameExists(remoteName, game)) game.Name = remoteName;
+                game.Author = remote.CreatedBy?.Name ?? game.Author;
+            }
+
+            var serverIds = remote.Scores.Select(s => s.Id).ToHashSet();
+            playsRemoved += game.Plays.RemoveAll(p => p.FromOnline && p.OnlineId is { } id && !serverIds.Contains(id));
+
+            foreach (var score in remote.Scores)
+            {
+                if (game.Plays.FirstOrDefault(p => p.OnlineId == score.Id) is { } known)
+                {
+                    if (known.FromOnline && score.PlayerName is { } name) known.Player = name; // the player was renamed
+                    continue;
+                }
+                if (FindOwnPlay(game, score) is { } own)
+                {
+                    own.OnlineId = score.Id;
+                    continue;
+                }
+                if (!Enum.TryParse<GameOutcome>(score.Outcome, out var outcome))
+                {
+                    continue;
+                }
+                game.Plays.Add(new PlayRecord
+                {
+                    FromOnline = true,
+                    OnlineId = score.Id,
+                    ScoreId = score.ScoreId,
+                    Player = score.PlayerName ?? "",
+                    Outcome = outcome,
+                    Score = score.Score,
+                    Duration = TimeSpan.FromMilliseconds(score.GameTimeMs),
+                    TimeLimit = score.TimeLimitSeconds is { } s ? TimeSpan.FromSeconds(s) : null,
+                    RaysFired = score.RaysFired,
+                    PlayedAt = (score.PlayedAt ?? score.AddedAt).ToLocalTime(),
+                });
+                playsAdded++;
+            }
+        }
+
+        foreach (var game in _games)
+        {
+            game.OnServer = onServer.Contains(game.Code);
+        }
+
+        // Someone else's games that are gone from the server (and were never played here) go too.
+        foreach (var game in _games.Where(g => g.Origin == GameOrigin.Online && !onServer.Contains(g.Code)).ToList())
+        {
+            playsRemoved += game.Plays.RemoveAll(p => p.FromOnline);
+            if (game.Plays.Count == 0)
+            {
+                _games.Remove(game);
+                gamesRemoved++;
+            }
+        }
+        return new OnlineMergeResult(gamesAdded, gamesRemoved, playsAdded, playsRemoved, onServer.Count);
+    }
+
+    /// <summary>A play made on this computer that the server reports back (by its ID, or for plays from before IDs existed, by its details).</summary>
+    private static PlayRecord? FindOwnPlay(SavedGame game, Online.ScoreInfo score) =>
+        game.Plays.FirstOrDefault(p => !p.FromOnline && p.OnlineId is null && p.ScoreId is { } id && id == score.ScoreId)
+        ?? game.Plays.FirstOrDefault(p => !p.FromOnline && p.OnlineId is null && p.ScoreId is null
+                                          && string.Equals(p.Player, score.PlayerName, StringComparison.OrdinalIgnoreCase)
+                                          && p.Score == score.Score && p.Outcome.ToString() == score.Outcome
+                                          && Math.Abs(p.Duration.TotalMilliseconds - score.GameTimeMs) < 1000);
+
     // ----- players -----
 
     public const int MaxPlayerNameLength = 40;
@@ -269,9 +412,25 @@ public sealed class GameLibrary
         if (ValidatePlayerName(name) is { } error) throw new LibraryException(error);
         name = name.Trim();
         Settings.Players.Add(name);
+        Settings.PlayerIds[name] = Guid.NewGuid();
         Settings.PlayerName = name;
         return name;
     }
+
+    /// <summary>A player's GUID for the online service (created if missing).</summary>
+    public Guid PlayerId(string name)
+    {
+        if (!Settings.PlayerIds.TryGetValue(name, out var id))
+        {
+            id = Guid.NewGuid();
+            Settings.PlayerIds[name] = id;
+        }
+        return id;
+    }
+
+    /// <summary>The name of the local player with this GUID, or null.</summary>
+    public string? PlayerName(Guid id) =>
+        Settings.PlayerIds.FirstOrDefault(p => p.Value == id && Settings.Players.Contains(p.Key, StringComparer.OrdinalIgnoreCase)).Key;
 
     public void SelectPlayer(string name)
     {
@@ -287,6 +446,9 @@ public sealed class GameLibrary
         if (ValidatePlayerName(newName, oldName) is { } error) throw new LibraryException(error);
         newName = newName.Trim();
         Settings.Players[index] = newName;
+        Guid id = PlayerId(oldName); // the player keeps their online ID
+        Settings.PlayerIds.Remove(oldName);
+        Settings.PlayerIds[newName] = id;
         if (Settings.PlayerName == oldName) Settings.PlayerName = newName;
         foreach (var game in _games)
         {
@@ -303,6 +465,7 @@ public sealed class GameLibrary
     {
         if (Settings.Players.Count <= 1) throw new LibraryException("There must be at least one player.");
         if (!Settings.Players.Remove(name)) throw new LibraryException($"There is no player called \"{name}\".");
+        Settings.PlayerIds.Remove(name);
         if (Settings.PlayerName == name) Settings.PlayerName = Settings.Players[0];
     }
 
@@ -335,6 +498,19 @@ public sealed class GameLibrary
         Settings.Players = clean;
         Settings.PlayerName = clean.FirstOrDefault(p => string.Equals(p, Settings.PlayerName?.Trim(), StringComparison.OrdinalIgnoreCase))
                               ?? clean[0];
+
+        // Every player has a GUID (kept when renamed); names that are no longer players are dropped.
+        var ids = new Dictionary<string, Guid>(StringComparer.OrdinalIgnoreCase);
+        foreach (string player in clean)
+        {
+            ids[player] = Settings.PlayerIds?.TryGetValue(player, out var id) == true && id != Guid.Empty ? id : Guid.NewGuid();
+        }
+        Settings.PlayerIds = ids;
+        Settings.Online ??= new OnlineSettings();
+        string server = OnlineSettings.Normalize(Settings.Online.ServerUrl ?? "");
+        Settings.Online.ServerUrl = server.Length == 0 || OnlineSettings.OldDefaultServers.Contains(server, StringComparer.OrdinalIgnoreCase)
+            ? OnlineSettings.DefaultServer
+            : server;
     }
 
     private SavedGame Add(string name, Layout layout, GameOrigin origin)

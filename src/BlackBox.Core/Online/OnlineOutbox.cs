@@ -1,0 +1,249 @@
+using System.Net;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace BlackBox.Core.Online;
+
+/// <summary>Something to send to the server. Kept on disk until it was sent (or the server refused it for good).</summary>
+public sealed class OutboxItem
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+
+    public OutboxKind Kind { get; set; }
+
+    public Guid PlayerId { get; set; }
+
+    public string PlayerName { get; set; } = "";
+
+    public string Code { get; set; } = "";
+
+    /// <summary>Game name (upload, rename).</summary>
+    public string Name { get; set; } = "";
+
+    /// <summary>"Random" or "Created".</summary>
+    public string GameType { get; set; } = "Created";
+
+    public ScoreRequest? Score { get; set; }
+
+    public DateTimeOffset AddedAt { get; set; }
+}
+
+public enum OutboxKind
+{
+    UploadGame,
+    RenameGame,
+    DeleteGame,
+    SubmitScore,
+    SavePlayer,
+}
+
+/// <summary>Result of sending the outbox.</summary>
+public sealed record SyncResult(int Sent, int Refused, int Waiting, string? AppStatus, string? Error);
+
+/// <summary>
+/// The queue of changes for the online service, saved next to the library (online-outbox.json).
+/// Scores need their player and game on the server first; <see cref="FlushAsync"/> takes care of that.
+/// </summary>
+public sealed class OnlineOutbox
+{
+    private readonly string _path;
+    private readonly object _gate = new();
+    private readonly SemaphoreSlim _flushing = new(1, 1);
+    private List<OutboxItem> _items;
+
+    public OnlineOutbox(string path)
+    {
+        _path = path;
+        _items = Load(path);
+    }
+
+    public int Count
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _items.Count;
+            }
+        }
+    }
+
+    /// <summary>A copy of what is waiting.</summary>
+    public IReadOnlyList<OutboxItem> Items
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _items.ToList();
+            }
+        }
+    }
+
+    /// <summary>Drops waiting items that should no longer be sent. Returns how many were dropped.</summary>
+    public int RemoveWhere(Func<OutboxItem, bool> drop)
+    {
+        lock (_gate)
+        {
+            int removed = _items.RemoveAll(i => drop(i));
+            if (removed > 0)
+            {
+                Save();
+            }
+            return removed;
+        }
+    }
+
+    public void Add(OutboxItem item)
+    {
+        lock (_gate)
+        {
+            // A newer rename or player name replaces an older one that was not sent yet.
+            if (item.Kind is OutboxKind.RenameGame or OutboxKind.SavePlayer)
+            {
+                _items.RemoveAll(i => i.Kind == item.Kind && i.Code == item.Code && i.PlayerId == item.PlayerId);
+            }
+            if (item.Kind == OutboxKind.SavePlayer)
+            {
+                // Waiting items must not send the old name (sending a player also renames it on the server).
+                foreach (var waiting in _items.Where(i => i.PlayerId == item.PlayerId))
+                {
+                    waiting.PlayerName = item.PlayerName;
+                }
+            }
+            _items.Add(item);
+            Save();
+        }
+    }
+
+    /// <summary>Sends everything that is waiting, in order. Stops at the first network problem (and keeps the rest).</summary>
+    public async Task<SyncResult> FlushAsync(ApiClient api, CancellationToken ct = default)
+    {
+        if (!await _flushing.WaitAsync(0, ct).ConfigureAwait(false))
+        {
+            return new SyncResult(0, 0, Count, null, null); // already sending
+        }
+        try
+        {
+            int sent = 0, refused = 0;
+            var playersOnServer = new HashSet<Guid>();
+            var gamesOnServer = new HashSet<string>();
+            while (true)
+            {
+                OutboxItem? item;
+                lock (_gate)
+                {
+                    item = _items.FirstOrDefault();
+                }
+                if (item is null)
+                {
+                    return new SyncResult(sent, refused, 0, null, null);
+                }
+                try
+                {
+                    await SendAsync(api, item, playersOnServer, gamesOnServer, ct).ConfigureAwait(false);
+                    sent++;
+                }
+                catch (ApiException e) when (e.AppStatus is not null)
+                {
+                    return new SyncResult(sent, refused, Count, e.AppStatus, e.Message);
+                }
+                catch (ApiException e) when (e.Status is HttpStatusCode.TooManyRequests || (int)e.Status >= 500 || e.Status == HttpStatusCode.Unauthorized)
+                {
+                    return new SyncResult(sent, refused, Count, null, e.Message); // try again later
+                }
+                catch (ApiException e)
+                {
+                    // Refused for good (e.g. not the creator, impossible play): drop it.
+                    System.Diagnostics.Debug.WriteLine($"BlackBox online: {item.Kind} refused: {e.Message}");
+                    refused++;
+                }
+                catch (Exception e) when (e is HttpRequestException or TaskCanceledException or IOException)
+                {
+                    return new SyncResult(sent, refused, Count, null, "The server could not be reached.");
+                }
+                lock (_gate)
+                {
+                    _items.Remove(item);
+                    Save();
+                }
+            }
+        }
+        finally
+        {
+            _flushing.Release();
+        }
+    }
+
+    private static async Task SendAsync(ApiClient api, OutboxItem item, HashSet<Guid> players, HashSet<string> games, CancellationToken ct)
+    {
+        switch (item.Kind)
+        {
+            case OutboxKind.SavePlayer:
+                await api.SavePlayerAsync(item.PlayerId, item.PlayerName, ct).ConfigureAwait(false);
+                players.Add(item.PlayerId);
+                break;
+            case OutboxKind.UploadGame:
+                await EnsurePlayer(api, item, players, ct).ConfigureAwait(false);
+                await api.UploadGameAsync(item.Code, item.Name, item.GameType, item.PlayerId, ct).ConfigureAwait(false);
+                games.Add(item.Code);
+                break;
+            case OutboxKind.RenameGame:
+                await api.RenameGameAsync(item.Code, item.PlayerId, item.Name, ct).ConfigureAwait(false);
+                break;
+            case OutboxKind.DeleteGame:
+                await api.DeleteGameAsync(item.Code, item.PlayerId, ct).ConfigureAwait(false);
+                games.Remove(item.Code);
+                break;
+            case OutboxKind.SubmitScore when item.Score is not null:
+                await EnsurePlayer(api, item, players, ct).ConfigureAwait(false);
+                if (games.Add(item.Code))
+                {
+                    await api.UploadGameAsync(item.Code, item.Name, item.GameType, item.PlayerId, ct).ConfigureAwait(false);
+                }
+                await api.SubmitScoreAsync(item.Code, item.Score, ct).ConfigureAwait(false);
+                break;
+        }
+    }
+
+    private static async Task EnsurePlayer(ApiClient api, OutboxItem item, HashSet<Guid> players, CancellationToken ct)
+    {
+        if (players.Add(item.PlayerId))
+        {
+            await api.SavePlayerAsync(item.PlayerId, item.PlayerName, ct).ConfigureAwait(false);
+        }
+    }
+
+    private static List<OutboxItem> Load(string path)
+    {
+        try
+        {
+            return File.Exists(path)
+                ? JsonSerializer.Deserialize(File.ReadAllText(path), OutboxJson.Default.ListOutboxItem) ?? new()
+                : new();
+        }
+        catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
+        {
+            return new();
+        }
+    }
+
+    private void Save()
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(_path))!);
+            string temp = _path + ".tmp";
+            File.WriteAllText(temp, JsonSerializer.Serialize(_items, OutboxJson.Default.ListOutboxItem));
+            File.Move(temp, _path, overwrite: true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            System.Diagnostics.Debug.WriteLine($"BlackBox online: could not save the outbox: {e.Message}");
+        }
+    }
+}
+
+[JsonSourceGenerationOptions(WriteIndented = true, UseStringEnumConverter = true, PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
+[JsonSerializable(typeof(List<OutboxItem>))]
+internal sealed partial class OutboxJson : JsonSerializerContext;
