@@ -17,7 +17,10 @@ use BlackBox\Server\Game\U64;
 use BlackBox\Server\Security\Crypto;
 use BlackBox\Server\Security\RequestSigner;
 use BlackBox\Server\Security\Totp;
+use BlackBox\Server\Security\TwoFactor;
 use BlackBox\Server\Security\Validate;
+use BlackBox\Server\Mail\Mailer;
+use BlackBox\Server\Setup\Migrator;
 
 error_reporting(E_ALL);
 set_error_handler(static function (int $no, string $msg, string $file, int $line): never {
@@ -195,6 +198,48 @@ test('input validation', function () {
     check(Validate::isGuid('0f8fad5b-d9cb-469f-a165-70867728950e'));
     check(!Validate::isGuid("0f8fad5b-d9cb-469f-a165-70867728950e' OR 1=1"));
     same('2026-01-02 03:04:05.000', Validate::dateTime('2026-01-02T04:04:05+01:00'));
+});
+
+test('recovery codes', function () {
+    $codes = TwoFactor::newRecoveryCodes();
+    same(10, count($codes));
+    same(10, count(array_unique($codes)));
+    check((bool)preg_match('/^[a-z2-7]{5}-[a-z2-7]{5}$/', $codes[0]), 'format');
+    same(TwoFactor::hashRecovery('ABCDE-fghij'), TwoFactor::hashRecovery(' abcde fghij '), 'case, dash and spaces ignored');
+    same(2, TwoFactor::codesLeft(['recovery_codes' => '["a","b"]']));
+});
+
+test('e-mail messages', function () {
+    same('Hello', Mailer::encodeHeader('Hello'));
+    same('=?UTF-8?B?' . base64_encode('Välkommen') . '?=', Mailer::encodeHeader('Välkommen'));
+    same('a Bcc: x', Mailer::encodeHeader("a
+Bcc: x"), 'no header injection');
+    $mailer = new Mailer(['transport' => 'log', 'from' => 'no-reply@example.com', 'from_name' => 'BlackBox']);
+    check($mailer->isConfigured());
+    [$headers, $body] = $mailer->compose('ada@example.com', 'Confirm', "Line 1
+Line 2", '<p>Hi</p>');
+    check(in_array('From: BlackBox <no-reply@example.com>', $headers, true), 'from header');
+    check(str_contains($body, "Line 1
+Line 2"), 'CRLF line endings');
+    check(str_contains($body, 'text/html'), 'html part');
+    check(!(new Mailer(['transport' => 'smtp', 'from' => 'no-reply@example.com']))->isConfigured(), 'smtp needs a host');
+});
+
+test('migration files split into statements and are numbered', function () {
+    same(['CREATE TABLE a (x INT)', "INSERT INTO a VALUES (1)"], Migrator::statements("-- c
+CREATE TABLE a (x INT);
+  -- d
+INSERT INTO a VALUES (1);
+"));
+    $dir = dirname(__DIR__) . '/sql';
+    $files = glob($dir . '/migrations/*.sql');
+    check($files !== [], 'migrations exist');
+    foreach ($files as $i => $file) {
+        check((bool)preg_match('/^\d{3}_[a-z0-9_]+\.sql$/', basename($file)), basename($file) . ' is named NNN_name.sql');
+        $version = (int)substr(basename($file), 0, 3);
+        same($i + 2, $version, 'migrations are numbered from 002 without gaps');
+        check(str_contains((string)file_get_contents($file), "INSERT INTO schema_version (version, applied_at) VALUES ($version,"), basename($file) . ' records its version');
+    }
 });
 
 if (isset($argv[1]) && $argv[1] !== '-') {

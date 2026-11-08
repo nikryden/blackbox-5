@@ -11,10 +11,12 @@ use BlackBox\Server\Http\HttpError;
 use BlackBox\Server\Http\Request;
 use BlackBox\Server\Http\Response;
 use BlackBox\Server\Http\Router;
+use BlackBox\Server\Http\Session;
 use BlackBox\Server\Security\Audit;
 use BlackBox\Server\Security\Crypto;
 use BlackBox\Server\Security\RateLimiter;
 use BlackBox\Server\Security\Totp;
+use BlackBox\Server\Security\TwoFactor;
 use BlackBox\Server\Security\Validate;
 use BlackBox\Server\View;
 use function BlackBox\Server\now;
@@ -39,10 +41,7 @@ final class Admin
         private readonly Audit $audit,
         private readonly View $view,
     ) {
-        $this->session = new Session(
-            $config->basePath() . '/admin',
-            (string)$config->get('session_path', dirname(__DIR__, 2) . '/sessions'),
-        );
+        $this->session = Session::admin($config->basePath(), (string)$config->get('session_path', dirname(__DIR__, 2) . '/sessions'));
     }
 
     public function routes(Router $r): void
@@ -165,16 +164,12 @@ final class Admin
             if (!$this->limits->hit($bucket, 6, 300)) {
                 $error = 'Too many attempts. Wait 5 minutes and try again.';
             } else {
-                $code = trim($request->formString('code'));
-                $secret = $this->crypto()->decrypt((string)$admin['totp_secret']);
-                $step = Totp::verify($secret, $code, (int)$admin['totp_last_step']);
-                if ($step !== null) {
-                    $this->db->run('UPDATE admins SET totp_last_step = ? WHERE id = ?', [$step, $admin['id']]);
-                    return $this->completeLogin($request, $admin, 'totp');
-                }
-                if ($this->useRecoveryCode($admin, $code)) {
+                $method = $this->twoFactor()->verify($admin, $request->formString('code'));
+                if ($method === 'recovery code') {
                     $this->session->flash('info', 'You signed in with a recovery code. It can not be used again.');
-                    return $this->completeLogin($request, $admin, 'recovery code');
+                }
+                if ($method !== null) {
+                    return $this->completeLogin($request, $admin, $method);
                 }
                 $this->audit->log((string)$admin['username'], 'login.2fa_failed', '', '', $request->ip);
                 $error = 'That code is not valid. Use the current 6-digit code from your authenticator app.';
@@ -203,13 +198,8 @@ final class Admin
         if ($request->method === 'POST') {
             $this->session->checkCsrf($request);
             $this->limits->enforce('totp-setup:admin:' . $admin['id'], 10, 300);
-            $step = Totp::verify($secret, $request->formString('code'));
-            if ($step !== null) {
-                $codes = $this->newRecoveryCodes();
-                $this->db->run(
-                    'UPDATE admins SET totp_secret = ?, totp_last_step = ?, recovery_codes = ? WHERE id = ?',
-                    [$this->crypto()->encrypt($secret), $step, json_encode(array_map(self::hashRecovery(...), $codes)), $admin['id']],
-                );
+            $codes = $this->twoFactor()->enable($admin['id'], $secret, $request->formString('code'));
+            if ($codes !== null) {
                 $this->session->remove('new_totp');
                 $this->audit->log((string)$admin['username'], 'admin.2fa_enabled', (string)$admin['username'], '', $request->ip);
                 $this->completeLogin($request, $this->db->one('SELECT * FROM admins WHERE id = ?', [$admin['id']]), 'new 2FA');
@@ -510,7 +500,7 @@ final class Admin
     private function account(Request $request): Response
     {
         $admin = $this->requireAdmin($request);
-        $codesLeft = count(json_decode((string)($admin['recovery_codes'] ?? '[]'), true) ?: []);
+        $codesLeft = TwoFactor::codesLeft($admin);
         return $this->page('admin/account', ['title' => 'Account', 'me' => $admin, 'codesLeft' => $codesLeft]);
     }
 
@@ -535,8 +525,7 @@ final class Admin
             return $this->redirect('/admin/account');
         }
         if ($action === 'recovery-codes') {
-            $codes = $this->newRecoveryCodes();
-            $this->db->run('UPDATE admins SET recovery_codes = ? WHERE id = ?', [json_encode(array_map(self::hashRecovery(...), $codes)), $admin['id']]);
+            $codes = $this->twoFactor()->replaceRecoveryCodes($admin['id']);
             $this->audit->log((string)$admin['username'], 'admin.recovery_codes', (string)$admin['username'], '', $request->ip);
             $this->session->set('show_codes', $codes);
             return $this->redirect('/admin/recovery-codes');
@@ -607,36 +596,6 @@ final class Admin
         return $this->redirect('/admin');
     }
 
-    /** @param array<string, mixed> $admin */
-    private function useRecoveryCode(array $admin, string $code): bool
-    {
-        $hashes = json_decode((string)($admin['recovery_codes'] ?? '[]'), true) ?: [];
-        $hash = self::hashRecovery($code);
-        foreach ($hashes as $i => $stored) {
-            if (is_string($stored) && hash_equals($stored, $hash)) {
-                unset($hashes[$i]);
-                $this->db->run('UPDATE admins SET recovery_codes = ? WHERE id = ?', [json_encode(array_values($hashes)), $admin['id']]);
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /** @return list<string> */
-    private function newRecoveryCodes(): array
-    {
-        $codes = [];
-        for ($i = 0; $i < 10; $i++) {
-            $raw = strtolower(Totp::base32Encode(random_bytes(7)));
-            $codes[] = substr($raw, 0, 5) . '-' . substr($raw, 5, 5);
-        }
-        return $codes;
-    }
-
-    private static function hashRecovery(string $code): string
-    {
-        return hash('sha256', strtolower(str_replace([' ', '-'], '', $code)));
-    }
 
     /** @return array<string, mixed> */
     private function findGame(string $code): array
@@ -653,6 +612,11 @@ final class Admin
     private function crypto(): Crypto
     {
         return new Crypto($this->config->secretKey());
+    }
+
+    private function twoFactor(): TwoFactor
+    {
+        return new TwoFactor($this->db, $this->crypto(), 'admins');
     }
 
     private function algorithm(): string|int

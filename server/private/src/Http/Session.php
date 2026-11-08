@@ -1,22 +1,49 @@
 <?php
 declare(strict_types=1);
 
-namespace BlackBox\Server\Admin;
+namespace BlackBox\Server\Http;
 
-use BlackBox\Server\Http\HttpError;
-use BlackBox\Server\Http\Request;
 use BlackBox\Server\Security\Crypto;
 
-/** The admin session: hardened PHP session cookie scoped to /admin, CSRF token, flash messages, timeouts. */
+/**
+ * A hardened PHP session (admin web or user web): own cookie name, CSRF token, flash messages, timeouts.
+ * Only one session is started per request.
+ */
 final class Session
 {
-    public const IDLE_SECONDS = 1800;      // 30 minutes without activity
-    public const ABSOLUTE_SECONDS = 43200; // 12 hours
-
     private bool $started = false;
 
-    public function __construct(private readonly string $cookiePath, private readonly string $savePath)
+    /**
+     * @param string $name cookie name; over HTTPS it gets the __Host- prefix (path "/")
+     * @param int $idleSeconds signed out after this long without activity
+     * @param int $absoluteSeconds signed out this long after sign-in
+     * @param int $cookieLifetime 0 = until the browser closes
+     */
+    public function __construct(
+        private readonly string $name,
+        private readonly string $cookiePath,
+        private readonly string $savePath,
+        private readonly int $idleSeconds = 1800,
+        private readonly int $absoluteSeconds = 43200,
+        private readonly int $cookieLifetime = 0,
+    ) {
+    }
+
+    /** The admin web: 30 minutes idle, 12 hours at most, cookie limited to /admin over plain HTTP. */
+    public static function admin(string $basePath, string $savePath): self
     {
+        return new self('bbadmin', $basePath . '/admin', $savePath);
+    }
+
+    /** The game web: stays signed in for 14 days of inactivity, 30 days at most. */
+    public static function user(string $basePath, string $savePath): self
+    {
+        return new self('bbuser', $basePath === '' ? '/' : $basePath, $savePath, 14 * 86400, 30 * 86400, 30 * 86400);
+    }
+
+    public function isStarted(): bool
+    {
+        return $this->started;
     }
 
     public function start(Request $request): void
@@ -28,14 +55,14 @@ final class Session
         ini_set('session.use_only_cookies', '1');
         ini_set('session.use_trans_sid', '0');
         session_cache_limiter(''); // pages set their own Cache-Control: no-store
-        ini_set('session.gc_maxlifetime', (string)self::ABSOLUTE_SECONDS);
+        ini_set('session.gc_maxlifetime', (string)$this->absoluteSeconds);
         if ($this->savePath !== '' && (is_dir($this->savePath) || @mkdir($this->savePath, 0700, true)) && is_writable($this->savePath)) {
             session_save_path($this->savePath);
         }
-        session_name($request->https ? '__Host-bbadmin' : 'bbadmin');
+        session_name($request->https ? '__Host-' . $this->name : $this->name);
         session_set_cookie_params([
-            'lifetime' => 0,
-            // __Host- cookies must use path "/"; otherwise keep the cookie to the admin pages.
+            'lifetime' => $this->cookieLifetime,
+            // __Host- cookies must use path "/"; otherwise keep the cookie to its own pages.
             'path' => $request->https ? '/' : $this->cookiePath,
             'secure' => $request->https,
             'httponly' => true,
@@ -47,7 +74,7 @@ final class Session
         $now = time();
         $created = (int)($_SESSION['created'] ?? 0);
         $last = (int)($_SESSION['last'] ?? 0);
-        if ($created !== 0 && ($now - $last > self::IDLE_SECONDS || $now - $created > self::ABSOLUTE_SECONDS)) {
+        if ($created !== 0 && ($now - $last > $this->idleSeconds || $now - $created > $this->absoluteSeconds)) {
             $this->destroy();
             session_start();
             $_SESSION['flash'] = ['info', 'You were signed out after a period of inactivity.'];
@@ -95,9 +122,13 @@ final class Session
         return (string)($_SESSION['csrf'] ?? '');
     }
 
+    /** Forms send the token as _csrf; the web game's fetch() calls send it in the X-CSRF-Token header. */
     public function checkCsrf(Request $request): void
     {
         $token = $request->formString('_csrf');
+        if ($token === '') {
+            $token = $request->header('X-CSRF-Token');
+        }
         if ($token === '' || !hash_equals($this->csrf(), $token)) {
             throw new HttpError(400, 'Form expired', 'Reload the page and try again.');
         }

@@ -2,6 +2,7 @@
 #   docker compose -f server/dev/docker-compose.yml up -d --build
 #   http://localhost:8088/          public leaderboards
 #   http://localhost:8088/admin     admin
+#   http://localhost:8025/          Mailpit: every e-mail the site sends ends up here
 name: blackbox-dev
 services:
   db:
@@ -13,12 +14,18 @@ services:
       MARIADB_ROOT_PASSWORD: root-dev
     volumes:
       - ../private/sql/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ../private/sql/migrations/002_users.sql:/docker-entrypoint-initdb.d/02-users.sql:ro
     ports:
       - "3307:3306"
     healthcheck:
       test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
       interval: 3s
       retries: 30
+
+  mail:
+    image: axllent/mailpit:v1.21
+    ports:
+      - "8025:8025"
 
   web:
     build:
