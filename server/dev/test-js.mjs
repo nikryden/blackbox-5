@@ -1,0 +1,146 @@
+// Tests for the web game's core (server/public/assets/js/core) against the same fixtures as the PHP server,
+// made by the C# app (server/dev/make-fixtures.cs), so all three agree on codes, rays and scores.
+//   node server/dev/test-js.mjs        (or: docker run --rm -v "$PWD/server:/srv" node:22-alpine node /srv/dev/test-js.mjs)
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const server = join(dirname(fileURLToPath(import.meta.url)), '..');
+const core = (name) => import(join(server, 'public/assets/js/core', name));
+const { Layout } = await core('layout.js');
+const { trace } = await core('raytracer.js');
+const { GameSession, GameOutcome, traceAll } = await core('session.js');
+const { cellName, parseCell, portFromOutside, outside, edgeCell } = await core('board.js');
+const { Library } = await import(join(server, 'public/assets/js/library.js'));
+const fixtures = JSON.parse(readFileSync(join(server, 'private/tests/fixtures.json'), 'utf8'));
+
+let passed = 0;
+let failed = 0;
+function test(name, body) {
+    try {
+        body();
+        passed++;
+        console.log(`  ok    ${name}`);
+    } catch (e) {
+        failed++;
+        console.log(`  FAIL  ${name}\n        ${e.message}`);
+    }
+}
+function same(expected, actual, what = '') {
+    const a = JSON.stringify(actual);
+    const e = JSON.stringify(expected);
+    if (a !== e) throw new Error(`${what ? what + ': ' : ''}expected ${e}, got ${a}`);
+}
+function check(condition, what) {
+    if (!condition) throw new Error(what);
+}
+
+console.log('Web game core (JavaScript)');
+
+test('game codes decode to the same atoms as the C# app (300 layouts)', () => {
+    for (const f of fixtures.layouts) {
+        const layout = Layout.parse(f.code);
+        same(f.atoms, layout.atoms.map(cellName), f.code);
+        same(f.code, layout.code, 'round trip');
+        same(f.code, Layout.from(f.atoms.map(parseCell)).code, 'encode');
+    }
+});
+
+test('codes are read leniently and invalid codes rejected', () => {
+    const code = fixtures.layouts[0].code;
+    check(Layout.tryParse(Layout.formatCode(code).toLowerCase()) !== null, 'lower case with dashes');
+    check(Layout.tryParse(code.replaceAll('0', 'O').replaceAll('1', 'I')) !== null, 'O and I');
+    same(null, Layout.tryParse('NOTACODE'));
+    same(null, Layout.tryParse(''));
+    same(null, Layout.tryParse('ZZZZZZZZZZZZZ'), 'first char carries 4 bits only');
+    same(null, Layout.tryParse(Layout.empty.code), 'no atoms');
+});
+
+test('ports and edges', () => {
+    for (let p = 1; p <= 32; p++) same(p, portFromOutside(outside(p)), `port ${p}`);
+    same('A1', cellName(edgeCell(1)));
+    same('H8', cellName(edgeCell(16)));
+});
+
+test('ray tracing matches the C# app (300 layouts x 32 ports)', () => {
+    for (const f of fixtures.layouts) {
+        const layout = Layout.parse(f.code);
+        for (const r of f.rays) {
+            const ray = trace(layout, r.port);
+            same(r.outcome, ray.outcome, `${f.code} port ${r.port}`);
+            same(r.exit, ray.exit, `${f.code} port ${r.port} exit`);
+        }
+    }
+});
+
+test('scores match the C# app (300 plays)', () => {
+    for (const p of fixtures.plays) {
+        let clock = 0;
+        const session = new GameSession(Layout.parse(p.code), null, () => clock);
+        for (const port of p.rays) session.fire(port);
+        for (const g of p.guesses) session.toggleGuess(parseCell(g));
+        clock = 60000;
+        const result = p.outcome === 'GaveUp' || session.guesses.size !== session.layout.count ? session.giveUp() : session.check();
+        if (p.outcome !== 'GaveUp' && p.outcome !== 'TimedOut') same(p.outcome, result.outcome, p.code);
+        same(p.score, result.score, `${p.code} score`);
+    }
+});
+
+test('timed games time out; guesses are limited to the atom count', () => {
+    let clock = 0;
+    const s = new GameSession(Layout.parse(fixtures.layouts[0].code), 1000, () => clock);
+    check(s.toggleGuess(parseCell('A1')), 'first guess');
+    check(s.toggleGuess(parseCell('B1')), 'second guess');
+    check(!s.toggleGuess(parseCell('C1')), 'no more guesses than atoms');
+    clock = 1000;
+    same(null, s.fire(1), 'no rays after time ran out');
+    same(GameOutcome.TimedOut, s.result.outcome);
+    same(1000, s.result.durationMs);
+});
+
+test('editor preview numbers detours in port order', () => {
+    const markers = traceAll(Layout.parse(fixtures.layouts[0].code));
+    same(32, markers.size);
+    same(1, markers.get(1).detourNumber);
+});
+
+test('library: random games, names, players and the leaderboard', () => {
+    const lib = new Library(null);
+    lib.load();
+    const layout = Layout.parse(fixtures.layouts[1].code);
+    const game = lib.getOrAddRandom(layout);
+    same('Random #1', game.name);
+    same(game, lib.getOrAddRandom(layout), 'same layout, same game');
+    same('Random #2', lib.getOrAddRandom(Layout.parse(fixtures.layouts[2].code)).name);
+    check(lib.validateName('random #1') !== null, 'names are unique ignoring case');
+    lib.recordPlay(game, { playedAt: '2026-01-01T10:00:00Z', player: 'Ada', outcome: 'Solved', score: 9, durationMs: 50000, timeLimitMs: null, raysFired: 4 });
+    lib.recordPlay(game, { playedAt: '2026-01-02T10:00:00Z', player: 'Bob', outcome: 'Solved', score: 7, durationMs: 90000, timeLimitMs: null, raysFired: 3 });
+    same(['Bob', 'Ada'], lib.topPlays(game, 'Points').map((p) => p.player));
+    same(['Ada', 'Bob'], lib.topPlays(game, 'Time').map((p) => p.player));
+    same('Bob', lib.standings()[0].player);
+    lib.addPlayer('Cleo');
+    same('Cleo', lib.currentPlayer);
+    check(lib.validatePlayerName('cleo') !== null, 'unique players');
+});
+
+test('library: merging an online download keeps own plays once', () => {
+    const lib = new Library(null);
+    lib.load();
+    const code = fixtures.layouts[3].code;
+    const game = lib.getOrAddRandom(Layout.parse(code));
+    const own = lib.recordPlay(game, { playedAt: '2026-01-01T10:00:00Z', player: 'Ada', outcome: 'Solved', score: 9, durationMs: 50000, timeLimitMs: null, raysFired: 4 });
+    const result = lib.mergeOnline([
+        { code, name: 'Server name', createdAt: '2026-01-01T00:00:00Z', createdBy: { name: 'Ada' }, scores: [
+            { id: 1, scoreId: own.scoreId, playerName: 'Ada', outcome: 'Solved', score: 9, gameTimeMs: 50000, timeLimitSeconds: null, raysFired: 4, addedAt: '2026-01-01T10:00:01Z' },
+            { id: 2, scoreId: 'x', playerName: 'Zed', outcome: 'Failed', score: 20, gameTimeMs: 10000, timeLimitSeconds: 60, raysFired: 5, addedAt: '2026-01-01T11:00:00Z' },
+        ] },
+        { code: fixtures.layouts[4].code, name: 'Other', createdAt: '2026-01-01T00:00:00Z', createdBy: null, scores: [] },
+    ]);
+    same(1, result.gamesAdded);
+    same(1, result.playsAdded, 'own play recognised');
+    same(2, game.plays.length);
+    check(game.onServer, 'on server');
+});
+
+console.log(`\n${passed} passed, ${failed} failed`);
+process.exit(failed === 0 ? 0 : 1);

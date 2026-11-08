@@ -5,7 +5,7 @@
  */
 use function BlackBox\Server\e;
 
-$nav = ['' => 'Dashboard', '/apps' => 'Apps', '/players' => 'Players', '/games' => 'Games', '/admins' => 'Admins', '/audit' => 'Audit log'];
+$nav = ['' => 'Dashboard', '/users' => 'Users', '/apps' => 'Apps', '/players' => 'Players', '/games' => 'Games', '/admins' => 'Admins', '/audit' => 'Audit log', '/settings' => 'Settings'];
 $current = rtrim(parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH) ?: '', '/');
 ?><!doctype html>
 <html lang="en">

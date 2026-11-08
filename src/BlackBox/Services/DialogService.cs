@@ -19,6 +19,15 @@ public interface IDialogService
 
     /// <summary>Lets the player pick a file. <paramref name="filter"/> uses the usual "Name|*.ext" format.</summary>
     string? OpenFile(string title, string filter);
+
+    /// <summary>Opens a page of the web site in the default browser.</summary>
+    void OpenWebPage(string url);
+
+    /// <summary>
+    /// Asks a player for their account's username/e-mail and password (and a 2FA code when needed), signing in with
+    /// <paramref name="signIn"/>. Returns true when signed in.
+    /// </summary>
+    bool SignIn(string player, Func<string, string, string?, Task<SignInResult>> signIn, string registerUrl, string forgotUrl);
 }
 
 public sealed class DialogService : IDialogService
@@ -47,6 +56,28 @@ public sealed class DialogService : IDialogService
         var dialog = new Microsoft.Win32.OpenFileDialog { Title = title, Filter = filter, CheckFileExists = true };
         bool? ok = Owner is { } owner ? dialog.ShowDialog(owner) : dialog.ShowDialog();
         return ok == true ? dialog.FileName : null;
+    }
+
+    public void OpenWebPage(string url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp))
+        {
+            return; // only web addresses, never other programs
+        }
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
+        }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            Error("Can't open the browser", $"Open this address in your browser:{Environment.NewLine}{uri.AbsoluteUri}");
+        }
+    }
+
+    public bool SignIn(string player, Func<string, string, string?, Task<SignInResult>> signIn, string registerUrl, string forgotUrl)
+    {
+        var dialog = new SignInDialog(player, signIn, url => OpenWebPage(url), registerUrl, forgotUrl) { Owner = Owner };
+        return dialog.ShowDialog() == true;
     }
 
     private static MessageBoxResult Show(string message, string title, MessageBoxButton buttons, MessageBoxImage image) =>

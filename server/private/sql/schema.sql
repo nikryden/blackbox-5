@@ -1,5 +1,6 @@
 -- BlackBox online service: MariaDB 10.6+ schema (all times are UTC).
 -- Import once with phpMyAdmin (one.com) or: mariadb -u USER -p DBNAME < schema.sql
+-- This is schema version 1. Then apply migrations/NNN_*.sql in order (the admin Settings page does this).
 
 SET NAMES utf8mb4;
 

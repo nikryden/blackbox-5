@@ -44,7 +44,7 @@ final class TestApp
         $uri = parse_url($url, PHP_URL_PATH) . (($q = parse_url($url, PHP_URL_QUERY)) ? "?$q" : '');
         $timestamp = (string)($options['timestamp'] ?? time());
         $nonce = $options['nonce'] ?? rtrim(strtr(base64_encode(random_bytes(18)), '+/', '-_'), '=');
-        $headers = ['Content-Type: application/json', 'Accept: application/json'];
+        $headers = ['Content-Type: application/json', 'Accept: application/json', ...($options['headers'] ?? [])];
         if (!($options['unsigned'] ?? false)) {
             $signed = $options['signedBody'] ?? $json;
             openssl_sign(RequestSigner::canonical($method, $uri, $timestamp, $nonce, $signed), $signature, $options['key'] ?? $this->key, OPENSSL_ALGO_SHA256);
@@ -118,7 +118,7 @@ final class Browser
 {
     public CookieJar $jar;
 
-    public function __construct(private readonly string $base)
+    public function __construct(public readonly string $base)
     {
         $this->jar = new CookieJar();
     }
@@ -231,6 +231,9 @@ function runApiTests(string $base): void
     foreach (['scores', 'games', 'players', 'nonces', 'rate_limits', 'audit_log', 'apps', 'admins'] as $table) {
         $db->run("DELETE FROM $table");
     }
+    // These tests cover the old way: the admin approves each computer, apps upload for their own players.
+    // (runUserApiTests covers accounts, where a signed-in user is enough.)
+    $db->run("UPDATE settings SET value = '1' WHERE name = 'require_app_approval'");
     $fixtures = json_decode((string)file_get_contents(__DIR__ . '/fixtures.json'), true);
     $approve = fn(TestApp $app) => $db->run("UPDATE apps SET status = 'approved' WHERE id = ?", [$app->id]);
 
@@ -243,9 +246,10 @@ function runApiTests(string $base): void
         check(abs($body['serverTime'] - time()) < 5, 'server time');
     });
 
-    test('unsigned and unknown apps are refused', function () use ($a) {
-        same(401, $a->call('GET', '/games', null, ['unsigned' => true])[0]);
-        same(401, $a->call('GET', '/games')[0], 'not registered yet');
+    test('reading is public; unsigned changes and unknown apps are refused', function () use ($a) {
+        same(200, $a->call('GET', '/games', null, ['unsigned' => true])[0], 'public read');
+        same(401, $a->call('POST', '/games', ['code' => 'x'], ['unsigned' => true])[0], 'unsigned change');
+        same(401, $a->call('GET', '/games')[0], 'signed by an app that is not registered yet');
     });
 
     test('register: pending until approved, idempotent for the same key', function () use ($a, $b, $approve) {
@@ -423,14 +427,28 @@ function runApiTests(string $base): void
             'scoreId' => TestApp::guid(), 'playerId' => $pa, 'outcome' => 'Solved', 'rays' => $play['rays'],
             'guesses' => $play['guesses'], 'gameTimeMs' => 30000, 'timeLimitSeconds' => null,
         ])[0]);
-        [$status, $page] = (new Browser($base))->get('/');
+        // The web game is one page; its leaderboards read the public API (no sign-in).
+        [$status, $landing, $headers] = (new Browser($base))->get('/');
+        same(200, $status, 'front page');
+        check(str_contains($landing, 'Find it.') && str_contains($landing, '/assets/landing/hero.png'), 'the front page sells the game');
+        check(!str_contains($landing, '<script'), 'the front page needs no JavaScript');
+        check(!isset($headers['set-cookie']), 'no cookie on the front page');
+        foreach (['/play', '/play/game', '/leaderboards', '/library', '/settings', '/editor', '/play/' . $play['code']] as $path) {
+            [$status, $page, $headers] = (new Browser($base))->get($path);
+            same(200, $status, $path);
+            check(str_contains($page, 'assets/js/app.js') && str_contains($page, 'id="bb-boot"'), "$path is the game");
+            check(!isset($headers['set-cookie']), "$path sets no cookie for guests");
+        }
+        check(preg_match('~"musicTracks":\[[^\]]*\.mp3~', $page) === 1, 'music found');
+        [$status, , $headers] = (new Browser($base))->get('/game/' . $play['code']);
+        same(301, $status, 'old game pages move');
+        check(str_ends_with($headers['location'], '/play/' . $play['code']), 'to the game');
+        [$status, $board] = $a->call('GET', "/games/{$play['code']}/leaderboard", null, ['unsigned' => true]);
         same(200, $status);
-        check(str_contains($page, 'Public &lt;b&gt;test&lt;/b&gt;'), 'names are escaped');
-        check(!str_contains($page, '<b>test</b>'), 'no HTML injection');
-        [$status, $page] = (new Browser($base))->get('/game/' . $play['code']);
+        same('Public <b>test</b>', $board['game']['name'], 'names are data in JSON (the page escapes them)');
+        [$status, $js, $headers] = (new Browser($base))->get('/assets/js/app.js');
         same(200, $status);
-        check(str_contains($page, 'Top 10 by time'), 'game page');
-        same(404, (new Browser($base))->get('/game/NOTACODE')[0]);
+        check(str_contains($headers['content-type'] ?? '', 'javascript'), 'JavaScript type for modules');
     });
 
     test('sync returns every game with all its plays, page by page', function () use ($a, $b, $play) {
@@ -444,7 +462,7 @@ function runApiTests(string $base): void
         same('Solved', $game['scores'][0]['outcome']);
         check(isset($game['scores'][0]['scoreId'], $game['scores'][0]['playerName']), 'score fields');
         same([], $b->call('GET', '/sync?page=2&pageSize=1')[1]['items'], 'past the end');
-        same(401, $a->call('GET', '/sync', null, ['unsigned' => true])[0]);
+        same(200, $a->call('GET', '/sync', null, ['unsigned' => true])[0], 'public');
     });
 
     // ----- admin web -----
@@ -515,4 +533,11 @@ function runApiTests(string $base): void
         same('nosniff', $headers['x-content-type-options'] ?? null);
         same('no-store', $headers['cache-control'] ?? null);
     });
+
+    require_once __DIR__ . '/accounts.php';
+    require_once __DIR__ . '/userapi.php';
+    require_once __DIR__ . '/admin.php';
+    runAccountTests($base, $db);
+    runUserApiTests($base, $db, $fixtures);
+    runAdminTests($base, $db, $browser, $password, $secret);
 }

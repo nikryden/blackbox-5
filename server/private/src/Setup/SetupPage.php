@@ -20,7 +20,10 @@ final class SetupPage
 
     public function __construct(private readonly string $privateDir, private readonly string $setupFile)
     {
-        $this->base = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '/')), '/');
+        // From the address the visitor used (not the file's place on disk), so a site that serves public/ at
+        // the root through ../.htaccess gets base_path '' instead of '/public'.
+        $path = (string)parse_url((string)($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH);
+        $this->base = rtrim(str_replace('\\', '/', dirname($path === '' ? '/' : $path)), '/');
         $this->https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || (int)($_SERVER['SERVER_PORT'] ?? 0) === 443;
     }
 
@@ -129,10 +132,8 @@ final class SetupPage
                 return;
             }
 
-            // 3. Tables.
-            foreach ($this->schemaStatements() as $sql) {
-                $pdo->exec($sql);
-            }
+            // 3. Tables: schema.sql and every migration.
+            (new Migrator($pdo, $this->privateDir . '/sql'))->migrate();
 
             // 4. First admin.
             $pdo->exec("SET time_zone = '+00:00'");
@@ -140,13 +141,14 @@ final class SetupPage
             $pdo->prepare('INSERT INTO admins (username, password_hash, created_at) VALUES (?, ?, ?)')->execute([$in['admin_user'], $hash, now()]);
             $pdo->prepare('INSERT INTO audit_log (at, actor, action, target, details, ip) VALUES (?, ?, ?, ?, ?, ?)')
                 ->execute([now(), $in['admin_user'], 'setup', $in['admin_user'], "Installed on {$version}", (string)($_SERVER['REMOTE_ADDR'] ?? '')]);
-        } catch (\PDOException $e) {
+        } catch (\PDOException | \RuntimeException $e) {
             $this->form(['db' => 'Creating the tables failed: ' . $this->cleanMessage($e->getMessage()) . ' (the database user needs permission to create tables).'], $in);
             return;
         }
 
         // 5. config.php (last: once it exists, this page is locked).
-        $config = $this->configText([
+        $config = ConfigWriter::text([
+            'site_url' => ($this->https ? 'https://' : 'http://') . ($_SERVER['SERVER_NAME'] ?? 'localhost') . $this->base,
             'base_path' => $this->base,
             'require_https' => $this->https,
             'db' => ['dsn' => $dsn, 'user' => $in['db_user'], 'password' => $dbPassword],
@@ -155,8 +157,9 @@ final class SetupPage
             'debug' => false,
             'session_path' => $this->privateDir . DIRECTORY_SEPARATOR . 'sessions',
             'log_file' => $this->privateDir . DIRECTORY_SEPARATOR . 'logs' . DIRECTORY_SEPARATOR . 'error.log',
-        ]);
-        $written = $this->writeConfig($config);
+            'mail' => ['transport' => 'mail', 'from' => '', 'from_name' => 'BlackBox'],
+        ], 'the setup page');
+        $written = ConfigWriter::write($this->configPath(), $config);
         $this->done($in['admin_user'], $written ? null : $config);
     }
 
@@ -273,7 +276,7 @@ final class SetupPage
 
     private function configPath(): string
     {
-        return getenv('BLACKBOX_CONFIG') ?: $this->privateDir . DIRECTORY_SEPARATOR . 'config.php';
+        return ConfigWriter::path($this->privateDir);
     }
 
     private function isConfigured(): bool
@@ -312,36 +315,7 @@ final class SetupPage
             : $major >= 8;
     }
 
-    /** @return list<string> */
-    private function schemaStatements(): array
-    {
-        $sql = (string)file_get_contents($this->privateDir . '/sql/schema.sql');
-        $sql = preg_replace('/^\s*--.*$/m', '', $sql) ?? '';
-        return array_values(array_filter(array_map('trim', preg_split('/;\s*$/m', $sql) ?: []), fn($s) => $s !== ''));
-    }
 
-    /** @param array<string, mixed> $values */
-    private function configText(array $values): string
-    {
-        return "<?php\n// BlackBox settings, written by the setup page on " . gmdate('Y-m-d H:i') . " UTC.\n"
-            . "// Keep this file private. secret_key protects the admins' 2FA secrets: don't change or lose it.\n"
-            . 'return ' . var_export($values, true) . ";\n";
-    }
-
-    private function writeConfig(string $text): bool
-    {
-        $path = $this->configPath();
-        $temp = $path . '.' . bin2hex(random_bytes(4)) . '.tmp';
-        if (@file_put_contents($temp, $text, LOCK_EX) === false) {
-            return false;
-        }
-        @chmod($temp, 0600);
-        if (!@rename($temp, $path)) {
-            @unlink($temp);
-            return false;
-        }
-        return true;
-    }
 
     /** Database error messages without passwords. */
     private function cleanMessage(string $message): string

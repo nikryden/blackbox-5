@@ -11,14 +11,18 @@ namespace BlackBox.Core.Online;
 /// Client for the BlackBox online API. Every request is signed with this app's ECDSA P-256 key:
 /// <c>BLACKBOX-V1\n{METHOD}\n{path and query}\n{unix time}\n{nonce}\n{sha256 hex of body}</c>.
 /// The private key never leaves this computer; the server only knows the public key.
+/// Changes are made as a signed-in user: <see cref="WithToken"/> gives a client that also sends that user's
+/// device token (which the server only accepts on requests signed by this app).
 /// </summary>
 public sealed class ApiClient : IDisposable
 {
     private readonly HttpClient _http;
+    private readonly bool _ownsHttp = true;
     private readonly Uri _apiBase;
     private readonly Guid _appId;
     private readonly ECDsa _key;
     private readonly TimeProvider _time;
+    private readonly string? _token;
     private long _clockOffsetSeconds;
 
     public ApiClient(string serverUrl, Guid appId, ECDsa key, HttpMessageHandler? handler = null, TimeProvider? time = null)
@@ -37,12 +41,34 @@ public sealed class ApiClient : IDisposable
         _http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("BlackBox", "3.0"));
     }
 
+    /// <summary>A client for the same app that also sends a user's device token (shares the connection and key).</summary>
+    private ApiClient(ApiClient app, string token)
+    {
+        _http = app._http;
+        _ownsHttp = false;
+        _apiBase = app._apiBase;
+        _appId = app._appId;
+        _key = app._key;
+        _time = app._time;
+        _clockOffsetSeconds = app._clockOffsetSeconds;
+        _token = token;
+    }
+
+    /// <summary>The same app, acting as the user who owns <paramref name="token"/>.</summary>
+    public ApiClient WithToken(string token) => new(this, token);
+
     public Guid AppId => _appId;
 
     /// <summary>The public key the server stores (SubjectPublicKeyInfo, base64).</summary>
     public string PublicKey => Convert.ToBase64String(_key.ExportSubjectPublicKeyInfo());
 
-    public void Dispose() => _http.Dispose();
+    public void Dispose()
+    {
+        if (_ownsHttp)
+        {
+            _http.Dispose();
+        }
+    }
 
     // ----- endpoints -----
 
@@ -58,6 +84,21 @@ public sealed class ApiClient : IDisposable
         SendAsync(HttpMethod.Post, "apps/register",
             new RegisterRequest(_appId, PublicKey, name, machine, appVersion), OnlineJson.Default.RegisterRequest,
             OnlineJson.Default.AppInfo, ct);
+
+    /// <summary>Signs a user in on this app. Returns the device token to send with their changes.</summary>
+    /// <exception cref="ApiException">Wrong password (<see cref="ApiException.AuthError"/> "credentials"), a 2FA code is needed
+    /// (<see cref="ApiException.TwoFactor"/> "required"/"invalid"/"setup_required"), or the account may not play (<see cref="ApiException.UserStatus"/>).</exception>
+    public Task<LoginResult> LoginAsync(string login, string password, string? totpCode, string deviceName, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Post, "auth/login", new LoginRequest(login, password, totpCode, deviceName),
+            OnlineJson.Default.LoginRequest, OnlineJson.Default.LoginResult, ct);
+
+    /// <summary>Signs this client's user out on this app (the token stops working).</summary>
+    public Task LogoutAsync(CancellationToken ct = default) =>
+        SendAsync<object, object>(HttpMethod.Post, "auth/logout", null, null, null, ct);
+
+    /// <summary>The user this client's token belongs to.</summary>
+    public Task<AccountInfo> GetAccountAsync(CancellationToken ct = default) =>
+        SendAsync<object, AccountInfo>(HttpMethod.Get, "auth/me", null, null, OnlineJson.Default.AccountInfo, ct);
 
     public Task<AppInfo> GetMeAsync(CancellationToken ct = default) =>
         SendAsync<object, AppInfo>(HttpMethod.Get, "apps/me", null, null, OnlineJson.Default.AppInfo, ct);
@@ -208,6 +249,10 @@ public sealed class ApiClient : IDisposable
         request.Headers.Add("X-BB-Timestamp", timestamp.ToString(System.Globalization.CultureInfo.InvariantCulture));
         request.Headers.Add("X-BB-Nonce", nonce);
         request.Headers.Add("X-BB-Signature", Convert.ToBase64String(signature));
+        if (_token is not null)
+        {
+            request.Headers.Add("X-BB-Token", _token);
+        }
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         return request;
     }
@@ -263,6 +308,15 @@ public sealed class ApiException(HttpStatusCode status, Problem problem)
 
     /// <summary>"pending", "rejected" or "revoked" when the app may not use the API.</summary>
     public string? AppStatus => Problem.Errors?.GetValueOrDefault("appStatus");
+
+    /// <summary>"unverified", "paused" or "banned" when the user may not upload.</summary>
+    public string? UserStatus => Problem.Errors?.GetValueOrDefault("userStatus");
+
+    /// <summary>"required" or "invalid" (sign-in needs a code), or "setup_required" (the site requires 2FA; set it up on the web).</summary>
+    public string? TwoFactor => Problem.Errors?.GetValueOrDefault("twoFactor");
+
+    /// <summary>"login_required", "credentials" or "token" (the device token is unknown or signed out).</summary>
+    public string? AuthError => Problem.Errors?.GetValueOrDefault("auth");
 }
 
 // ----- data -----
@@ -274,7 +328,19 @@ public sealed class Problem
     public Dictionary<string, string>? Errors { get; set; }
 }
 
-public sealed record ServiceInfo(string Service, string ApiVersion, long ServerTime);
+/// <summary>From <c>GET /</c>. Older servers (API 1.0) only send the first three values.</summary>
+public sealed record ServiceInfo(
+    string Service, string ApiVersion, long ServerTime,
+    bool Accounts = false, bool AppApprovalRequired = true, bool RegistrationOpen = false,
+    string? WebUrl = null, string? RegisterUrl = null, string? AccountUrl = null, string? ForgotUrl = null);
+
+public sealed record LoginRequest(string Login, string Password, string? TotpCode, string? DeviceName);
+
+public sealed record UserInfo(Guid UserId, string Username, Guid PlayerId, bool TwoFactor);
+
+public sealed record LoginResult(string Token, UserInfo User);
+
+public sealed record AccountInfo(UserInfo? User);
 
 public sealed record RegisterRequest(Guid AppId, string PublicKey, string Name, string Machine, string AppVersion);
 
@@ -332,5 +398,8 @@ public sealed record StandingsInfo(List<StandingInfo> Items);
 [JsonSerializable(typeof(StandingsInfo))]
 [JsonSerializable(typeof(SyncPage))]
 [JsonSerializable(typeof(Problem))]
+[JsonSerializable(typeof(LoginRequest))]
+[JsonSerializable(typeof(LoginResult))]
+[JsonSerializable(typeof(AccountInfo))]
 [JsonSerializable(typeof(object))]
 public sealed partial class OnlineJson : JsonSerializerContext;

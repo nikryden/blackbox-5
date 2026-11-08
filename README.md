@@ -1,6 +1,7 @@
 # BlackBox
 
-A modern remake of my 2012 **Black Box** puzzle game for Windows, built with .NET 10 and WPF.
+A modern remake of my 2012 **Black Box** puzzle game for Windows, built with .NET 10 and WPF, with the same game
+in the browser at https://blackbox5.nrc-gbg.se.
 
 Atoms are hidden in an 8×8 box. Fire rays in from the edges, see where they come out, and work out where the atoms are. Lowest score wins.
 
@@ -18,9 +19,13 @@ Atoms are hidden in an 8×8 box. Fire rays in from the edges, see where they com
   - You can pick a sound for each event or use your own sound files.
   - Background music plays during games.
 - **Import from the 2012 version**: games and scores from the old version are imported on first start.
+- **Web version**: the same game, look and features in the browser, also on phones. Guests play without an account; their games stay in the browser.
+- **Accounts**: register on the web (unique username, e-mail confirmation), sign in with optional two-factor authentication, and manage password, e-mail and signed-in apps.
 - **Online (opt-in)**: share scores and created games with everyone, see online leaderboards, and play games others made.
-  - Each computer registers and must be approved by the administrator.
+  - Players sign in with their account, in the app (each local player can have their own) or on the web. Players who don't sign in play only on their own computer.
+  - The online leaderboards are public.
   - The server checks every score itself.
+  - The administrator can pause, ban or remove users, see their statistics, and export the audit log.
   - Hosted at https://blackbox5.nrc-gbg.se; see [server/DEPLOY.md](server/DEPLOY.md).
 
 ## Build and run
@@ -43,7 +48,9 @@ Your games and settings are stored in `%LOCALAPPDATA%\BlackBox\library.json`. To
 | `src/BlackBox` | The WPF app (MVVM with CommunityToolkit.Mvvm). Sound is played with NAudio. |
 | `src/BlackBox/Sounds` | The arrow impact sound and the background music (`musik/`). Any MP3 in that folder is added to the music. |
 | `tests/BlackBox.Core.Tests` | xUnit tests for the core. |
-| `server` | Online service (https://blackbox5.nrc-gbg.se) in PHP 8.5 with MariaDB: a signed REST API (`openapi.yaml`), the public leaderboards and the admin web (login with 2FA) and a first-time setup page. See `server/DEPLOY.md`. |
+| `server` | Online service (https://blackbox5.nrc-gbg.se) in PHP 8.5 with MariaDB: the REST API (`openapi.yaml`), player accounts, the admin web (login with 2FA) and a first-time setup page. See `server/DEPLOY.md`. |
+| `server/public/assets/js` | The web game (JavaScript modules, no build step). `core/` is the game logic, ported from `BlackBox.Core` and tested against the same fixtures. |
+| `docs/feature-parity.md` | What the app and the web game each can do. Changes in one are carried to the other (see `CLAUDE.md`). |
 | `legacy` | The original 2012 build (`BlackBox.exe`, VB.NET on .NET Framework 4) and its decompiled source, which this version was rebuilt from. |
 
 ## License

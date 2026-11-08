@@ -3,7 +3,14 @@ declare(strict_types=1);
 
 namespace BlackBox\Server;
 
+use BlackBox\Server\Account\Account;
+use BlackBox\Server\Account\AccountMail;
+use BlackBox\Server\Account\Users;
+use BlackBox\Server\Account\WebAuth;
 use BlackBox\Server\Admin\Admin;
+use BlackBox\Server\Admin\AdminAudit;
+use BlackBox\Server\Admin\AdminSettings;
+use BlackBox\Server\Admin\AdminUsers;
 use BlackBox\Server\Admin\RedirectException;
 use BlackBox\Server\Api\Api;
 use BlackBox\Server\Api\ApiAuth;
@@ -11,7 +18,11 @@ use BlackBox\Server\Http\HttpError;
 use BlackBox\Server\Http\Request;
 use BlackBox\Server\Http\Response;
 use BlackBox\Server\Http\Router;
+use BlackBox\Server\Http\Session;
+use BlackBox\Server\Mail\Mailer;
 use BlackBox\Server\Security\Audit;
+use BlackBox\Server\Security\Crypto;
+use BlackBox\Server\Security\TwoFactor;
 use BlackBox\Server\Security\RateLimiter;
 use BlackBox\Server\Site\Site;
 
@@ -57,10 +68,24 @@ final class App
         $audit = new Audit($db);
         $view = new View($this->root . '/templates', $this->config->basePath());
 
+        $settings = new Settings($db);
+        $users = new Users($db);
+        $crypto = new Crypto($this->config->secretKey());
+        $siteUrl = rtrim($settings->get(Settings::SITE_URL), '/') ?: $this->config->siteUrl();
+        $sessionPath = (string)$this->config->get('session_path', $this->root . '/sessions');
+        $webAuth = new WebAuth($db, $users, Session::user($this->config->basePath(), $sessionPath), $settings);
+        $mail = new AccountMail(new Mailer($settings->mail((array)$this->config->get('mail', []), $crypto)), $view, $siteUrl);
+        $userTwoFactor = new TwoFactor($db, $crypto, 'users');
+        $admin = new Admin($db, $this->config, $limits, $audit, $view);
+
         $router = new Router();
-        (new Api($db, new ApiAuth($db), $limits, $audit))->routes($router);
-        (new Admin($db, $this->config, $limits, $audit, $view))->routes($router);
-        (new Site($db, $view))->routes($router);
+        (new Api($db, new ApiAuth($db, $settings), $limits, $audit, $settings, $users, $webAuth, $userTwoFactor, $siteUrl))->routes($router);
+        (new AdminUsers($admin, $db, $users, $userTwoFactor, $mail, $audit))->routes($router);
+        (new AdminAudit($admin, $db, $audit))->routes($router);
+        (new AdminSettings($admin, $db, $this->config, $settings, $audit, $this->root))->routes($router);
+        $admin->routes($router);
+        (new Account($db, $this->config, $settings, $users, $webAuth, $userTwoFactor, $mail, $limits, $audit, $view))->routes($router);
+        (new Site($db, $view, $webAuth, $settings, $this->config->basePath()))->routes($router);
         return $router->dispatch($request);
     }
 

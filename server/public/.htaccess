@@ -4,6 +4,9 @@ DirectoryIndex index.php
 
 <IfModule mod_rewrite.c>
     RewriteEngine On
+    # When the whole server/ folder is the web folder (see ../.htaccess): send old /public/... addresses to /...
+    RewriteCond %{THE_REQUEST} \s/public(/[^\s?]*)?[\s?]
+    RewriteRule ^(.*)$ /$1 [R=301,L]
     # Static files (assets/) are served directly; everything else goes to index.php.
     RewriteCond %{REQUEST_FILENAME} !-f
     RewriteRule ^ index.php [QSA,L]

@@ -20,6 +20,11 @@ foreach ($candidates as $dir) {
     if (!is_file($config)) {
         if (is_file(__DIR__ . '/setup.php')) {
             $base = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '/')), '/');
+            // ../.htaccess serves public/ at the root: the address has no /public in it.
+            $path = (string)parse_url((string)($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH);
+            if ($base !== '' && !str_starts_with($path . '/', $base . '/')) {
+                $base = rtrim(dirname($base), '/');
+            }
             header('Location: ' . $base . '/setup.php', true, 302);
             return;
         }

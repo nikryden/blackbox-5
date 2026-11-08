@@ -26,6 +26,7 @@ public sealed partial class SettingsViewModel : PageViewModel
             ServerUrl = online.ServerUrl;
             online.Changed += OnOnlineChanged;
         }
+        RefreshAccounts();
     }
 
     public IReadOnlyList<EffectSoundRow> Effects { get; }
@@ -81,13 +82,18 @@ public sealed partial class SettingsViewModel : PageViewModel
         {
             var online = _main.Online;
             if (online is null) return "";
+            bool accounts = !online.ApprovalRequired;
             string text = OnlineState switch
             {
                 OnlineState.Off => "Turn it on to share your scores and games and to see online leaderboards. Nothing is sent before that.",
+                OnlineState.NotRegistered when accounts => "Connecting to the server…",
                 OnlineState.NotRegistered => "Press Register. The administrator then approves this computer.",
                 OnlineState.Pending => "The administrator has been asked to approve this computer. Scores are kept and sent once approved.",
+                OnlineState.Approved when accounts && !_main.Library.Players.Any(p => online.AccountFor(p) is not null) =>
+                    "Sign in a player below to share their scores and games. Players who are not signed in play only on this computer.",
                 OnlineState.Approved => online.Waiting == 0
-                    ? "Your scores and games are shared." + (online.LastSync is { } t ? $" Last sent {t:HH:mm}." : "")
+                    ? (accounts ? "Signed-in players' scores and games are shared." : "Your scores and games are shared.")
+                      + (online.LastSync is { } t ? $" Last sent {t:HH:mm}." : "")
                     : $"{online.Waiting} waiting to be sent.",
                 OnlineState.Rejected => "The administrator did not approve this computer.",
                 _ => "The administrator has turned off access for this computer.",
@@ -102,7 +108,68 @@ public sealed partial class SettingsViewModel : PageViewModel
 
     public string AppIdText => _main.Online?.AppId is { } id ? $"App ID: {id}" : "";
 
-    public bool CanRegister => OnlineState is OnlineState.NotRegistered;
+    public bool CanRegister => OnlineState is OnlineState.NotRegistered && ShowApprovalControls;
+
+    /// <summary>Register / Check status / New key: only when the server works the old way (the administrator approves computers).</summary>
+    public bool ShowApprovalControls => _main.Online?.ApprovalRequired == true;
+
+    /// <summary>Players sign in with web accounts (the server has accounts).</summary>
+    public bool ShowAccounts => OnlineEnabled && _main.Online is { AccountsAvailable: true };
+
+    // ----- accounts: one per local player -----
+
+    public ObservableCollection<AccountRow> Accounts { get; } = new();
+
+    private void RefreshAccounts()
+    {
+        Accounts.Clear();
+        if (_main.Online is not { } online) return;
+        foreach (string player in _main.Library.Players)
+        {
+            Accounts.Add(new AccountRow(player, online.AccountFor(player)?.Username, this));
+        }
+    }
+
+    internal void SignIn(AccountRow row)
+    {
+        if (_main.Online is not { } online) return;
+        bool signedIn = _main.Dialogs.SignIn(row.Player,
+            (login, password, code) => online.SignInAsync(row.Player, login, password, code),
+            online.RegisterUrl, online.ForgotUrl);
+        if (!signedIn || online.AccountFor(row.Player) is not { } account) return;
+        RefreshAccounts();
+        // Scores online show the username; offer to use it here too so both match.
+        if (!string.Equals(account.Username, row.Player, StringComparison.Ordinal)
+            && _main.Library.ValidatePlayerName(account.Username, row.Player) is null
+            && _main.Dialogs.Confirm("Use your username?", $"{row.Player} is signed in as {account.Username}. Rename the player to {account.Username} here too, so the name is the same everywhere?"))
+        {
+            _main.Library.RenamePlayer(row.Player, account.Username);
+            _main.SaveLibrary();
+            RefreshPlayers();
+            RefreshAccounts();
+        }
+        _main.ShowToast($"{account.Username} is signed in. Scores are shared from now on.");
+    }
+
+    internal async void SignOut(AccountRow row)
+    {
+        if (_main.Online is not { } online) return;
+        if (!_main.Dialogs.Confirm("Sign out", $"Sign {row.Player} out? Their scores are no longer shared from this computer (they stay online).")) return;
+        await online.SignOutAsync(row.Player);
+        RefreshAccounts();
+    }
+
+    [RelayCommand]
+    private void CreateAccount()
+    {
+        if (_main.Online is { } online) _main.Dialogs.OpenWebPage(online.RegisterUrl);
+    }
+
+    [RelayCommand]
+    private void OpenAccountPage()
+    {
+        if (_main.Online is { } online) _main.Dialogs.OpenWebPage(online.AccountUrl);
+    }
 
     private bool CanUseOnline() => OnlineEnabled && !IsOnlineBusy;
 
@@ -150,6 +217,9 @@ public sealed partial class SettingsViewModel : PageViewModel
         OnPropertyChanged(nameof(OnlineStatusText));
         OnPropertyChanged(nameof(AppIdText));
         OnPropertyChanged(nameof(CanRegister));
+        OnPropertyChanged(nameof(ShowApprovalControls));
+        OnPropertyChanged(nameof(ShowAccounts));
+        RefreshAccounts();
         RegisterCommand.NotifyCanExecuteChanged();
         CheckStatusCommand.NotifyCanExecuteChanged();
         SyncNowCommand.NotifyCanExecuteChanged();
@@ -161,6 +231,7 @@ public sealed partial class SettingsViewModel : PageViewModel
 
     private void RefreshPlayers()
     {
+        RefreshAccounts();
         Players.Clear();
         foreach (string name in _main.Library.Players)
         {
@@ -279,6 +350,21 @@ public sealed partial class SettingsViewModel : PageViewModel
         _main.SaveLibrary();
         _main.Sounds.DeleteUnusedFiles();
     }
+}
+
+/// <summary>A local player's sign-in on the settings page.</summary>
+public sealed partial class AccountRow(string player, string? username, SettingsViewModel owner)
+{
+    public string Player { get; } = player;
+    public bool IsSignedIn => username is not null;
+    public bool IsSignedOut => username is null;
+    public string Status => username is null ? "Not signed in: plays stay on this computer" : $"Signed in as {username}";
+
+    [RelayCommand]
+    private void SignIn() => owner.SignIn(this);
+
+    [RelayCommand]
+    private void SignOut() => owner.SignOut(this);
 }
 
 /// <summary>One player on the settings page.</summary>

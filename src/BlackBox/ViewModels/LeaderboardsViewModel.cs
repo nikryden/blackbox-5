@@ -188,7 +188,7 @@ public sealed partial class LeaderboardsViewModel : PageViewModel
         try
         {
             bool byTime = LeaderboardByTime;
-            Guid me = _main.Library.PlayerId(_main.Library.CurrentPlayer);
+            Guid me = _main.Online!.OnlinePlayerId(_main.Library.CurrentPlayer);
             var standingsTask = api.GetStandingsAsync(50);
             var page = await api.FindGamesAsync(SearchText, sort: "popular", pageSize: OnlinePageSize);
             var boards = await Task.WhenAll(page.Items.Select(async game =>
