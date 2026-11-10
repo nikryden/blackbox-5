@@ -427,10 +427,12 @@ public sealed partial class GameViewModel : PageViewModel
             : "There are no other games in your library yet.";
     }
 
+    public string PlayNextText => _main.IsGuest ? "🔒 Play next game ›" : "Play next game ›";
+
     [RelayCommand]
     private void PlayNext()
     {
-        if (_next is not null)
+        if (_next is not null && _main.RequireAccount("Play next game"))
         {
             _main.Play(_next.Layout, _next, _session.TimeLimit);
         }

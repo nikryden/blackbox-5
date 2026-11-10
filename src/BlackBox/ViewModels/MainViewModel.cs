@@ -109,6 +109,10 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Opens the library and syncs it with the online service (at most once a minute).</summary>
     public void ShowLibrary(SavedGame? select = null)
     {
+        if (!RequireAccount("The game library"))
+        {
+            return;
+        }
         Navigate(new LibraryViewModel(this, select));
         _ = Online?.SyncIfDueAsync();
     }
@@ -117,7 +121,37 @@ public sealed partial class MainViewModel : ObservableObject
 
     public void ShowLeaderboards() => Navigate(new LeaderboardsViewModel(this));
 
-    public void ShowEditor(SavedGame? edit = null) => Navigate(new EditorViewModel(this, edit));
+    public void ShowEditor(SavedGame? edit = null)
+    {
+        if (RequireAccount("Creating games"))
+        {
+            Navigate(new EditorViewModel(this, edit));
+        }
+    }
+
+    /// <summary>
+    /// The current player is not signed in to an account. Guests only play random games (choosing the atoms and the
+    /// time mode), replay them, look at the leaderboards and use the guide. Same as app.isGuest in the web game.
+    /// </summary>
+    public bool IsGuest => Online?.AccountFor(Library.CurrentPlayer) is null;
+
+    /// <summary>True when the player may use <paramref name="what"/>; a guest is told it needs a free account instead.</summary>
+    public bool RequireAccount(string what)
+    {
+        if (!IsGuest)
+        {
+            return true;
+        }
+        if (Dialogs.Confirm("Free account needed",
+                $"{what} needs a free account.{Environment.NewLine}{Environment.NewLine}"
+                + "As a guest you can play random games with the number of atoms and time mode you choose. A free account "
+                + "also puts your scores on the leaderboards and lets you earn reward badges."
+                + $"{Environment.NewLine}{Environment.NewLine}Open Settings → Online to sign in or create an account?"))
+        {
+            ShowSettings();
+        }
+        return false;
+    }
 
     public void ShowGuide() => Navigate(new GuideViewModel(this));
 

@@ -64,19 +64,28 @@ export function homePage(app) {
             h('a.guide-link', { href: app.url('/guide'), 'data-link': '' }, 'New to BlackBox? Learn how to play ›')),
         h('div.hero-board', { 'aria-hidden': 'true' }, demo.el));
 
-    // ----- menu -----
+    // ----- menu (guests: locked, with a "needs a free account" dialog) -----
+    const guard = (what) => (e) => {
+        if (app.requireAccount(what)) return;
+        e.preventDefault();
+        e.stopPropagation();
+    };
+    const lockTag = () => (app.isGuest ? h('span.lock-tag', '🔒 Free account') : null);
     const playable = library.playableGames();
     const solvedGames = playable.filter((g) => solvedCount(g) > 0).length;
     const menu = h('div.big-menu',
-        h('a.btn.big-tile', { href: app.url('/library'), 'data-link': '' },
+        h('a.btn.big-tile', { href: app.url('/library'), 'data-link': '', onclick: guard('The game library') },
             icon('library'), h('span.tile-text', h('span.tile-title', 'Game library'),
-                h('span.tile-sub', library.games.length ? `${plural(library.games.length, 'game')} · ${solvedGames} solved` : 'Every game you play, make or download'))),
-        h('a.btn.big-tile', { href: app.url('/editor'), 'data-link': '' },
+                h('span.tile-sub', library.games.length && !app.isGuest ? `${plural(library.games.length, 'game')} · ${solvedGames} solved` : 'Every game you play, make or download')),
+            lockTag()),
+        h('a.btn.big-tile', { href: app.url('/editor'), 'data-link': '', onclick: guard('Creating games') },
             icon('edit'), h('span.tile-text', h('span.tile-title', 'Create a game'),
-                h('span.tile-sub', 'Hide the atoms yourself and challenge everyone'))),
+                h('span.tile-sub', 'Hide the atoms yourself and challenge everyone')),
+            lockTag()),
         h('div.menu-grid',
             h('a.btn', { href: app.url('/leaderboards'), 'data-link': '' }, 'Leaderboards'),
-            button('Play a code', async () => {
+            button(app.isGuest ? '🔒 Play a code' : 'Play a code', async () => {
+                if (!app.requireAccount('Playing a game code')) return;
                 const code = await prompt('Play a game code', 'Enter a game code someone shared with you, for example K3M9-7TQ2-ZX4PA.', '',
                     (text) => (Layout.tryParse(text) ? null : 'That is not a valid game code.'), 20);
                 if (!code) return;
@@ -137,6 +146,7 @@ export function homePage(app) {
     }
 
     function playByCode(code, name) {
+        if (!app.requireAccount('Playing the games other players made')) return;
         const layout = Layout.tryParse(code);
         if (!layout) return;
         const game = library.findByLayout(layout) ?? library.import(layout, name);

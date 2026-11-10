@@ -92,13 +92,13 @@
                                    Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center" />
                         <StackPanel Margin="16,0,0,0">
                             <TextBlock Text="Create a game" FontSize="19" FontWeight="SemiBold" />
-                            <TextBlock Text="Hide the atoms yourself and challenge everyone" Style="{StaticResource Muted}" FontSize="13" />
+                            <TextBlock Text="{Binding CreateSubtitle}" Style="{StaticResource Muted}" FontSize="13" />
                         </StackPanel>
                     </StackPanel>
                 </Button>
                 <UniformGrid Columns="2">
                     <Button Content="Leaderboards" Style="{StaticResource FlatButton}" Command="{Binding OpenLeaderboardsCommand}" Margin="0,0,4,0" />
-                    <Button Content="Play a code" Style="{StaticResource FlatButton}" Command="{Binding PlayCodeCommand}" Margin="4,0,0,0" />
+                    <Button Content="{Binding PlayCodeText}" Style="{StaticResource FlatButton}" Command="{Binding PlayCodeCommand}" Margin="4,0,0,0" />
                 </UniformGrid>
 
                 <!-- Rewards -->

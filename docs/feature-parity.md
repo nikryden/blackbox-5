@@ -66,7 +66,7 @@ What each BlackBox client can do. Keep this up to date when a feature changes in
 | Feature | App | Web | Notes |
 |---|:-:|:-:|---|
 | Several local players | ✓ | ✓ | Web: for guests; a signed-in user plays as their account |
-| Play without an account (nothing is uploaded) | ✓ | ✓ | |
+| Guests (not signed in) only play random games, choosing atoms and time mode, and replay them; they can look at the leaderboards, use the guide and open shared game links (web). The library, the editor, Play a code, playing games from the leaderboards or Latest games and Play next game show a lock and a "Free account needed" message | ✓ | ✓ | App: `MainViewModel.RequireAccount`; web: `app.requireAccount` and `views/locked.js`. App: no lock mark on the leaderboards' Play buttons |
 | Sign in with a web account | ✓ | ✓ | App: one account per local player |
 | Two-factor code at sign-in | ✓ | ✓ | |
 | Create account, forgot password, account settings | opens web | ✓ | Done on the web site |
@@ -84,7 +84,7 @@ What each BlackBox client can do. Keep this up to date when a feature changes in
 | Dark theme, colours and sizes | ✓ | ✓ | `assets/app.css` uses the XAML brush names |
 | Toast messages | ✓ | ✓ | |
 | Phone-sized screens | — | ✓ | *web only* |
-| Front page that presents the game (`/`) | — | ✓ | *web only*: the app opens on its menu |
+| Front page that presents the game (`/`): rules, reward badges, the new start page, "guest or free account" and sign-up buttons | — | ✓ | *web only*: the app opens on its menu |
 
 ## Backlog
 

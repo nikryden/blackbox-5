@@ -121,7 +121,7 @@ export function leaderboardsPage(app, startOnline) {
                     isCurrentPlayer: String(p.player).toLowerCase() === me.toLowerCase(),
                     title: `Played ${dateTime(p.playedAt)} · ${timeLimitText(p.timeLimitMs)} · ${p.raysFired} rays`,
                 })),
-                play: () => app.play(Layout.parse(g.code), g, timeLimit()),
+                play: () => app.requireAccount('Playing games from the leaderboards') && app.play(Layout.parse(g.code), g, timeLimit()),
             }));
         filter();
     }
@@ -148,7 +148,7 @@ export function leaderboardsPage(app, startOnline) {
                         isCurrentPlayer: myId !== null && s.playerId === myId,
                         title: `Played ${dateTime(s.addedAt)} · ${timeLimitText(s.timeLimitSeconds ? s.timeLimitSeconds * 1000 : null)} · ${s.raysFired} rays`,
                     })),
-                    play: () => playOnlineGame(game),
+                    play: () => app.requireAccount('Playing games from the leaderboards') && playOnlineGame(game),
                 };
             }));
             const list = (await standingsTask).items.map((s) => ({
@@ -196,7 +196,7 @@ export function leaderboardsPage(app, startOnline) {
         fill(boardsEl, boards.map((b) => h('section.card.board-card',
             h('div.row.head-row.top',
                 h('div.grow', h('div.strong.ellipsis.board-name', b.name), h('div.muted.small', b.details)),
-                button('Play', b.play, 'small', { 'aria-label': `Play ${b.name}` })),
+                button(app.isGuest ? '🔒 Play' : 'Play', b.play, 'small', { 'aria-label': `Play ${b.name}` })),
             b.rows.length ? leaderList(b.rows, byTime()) : h('p.muted.mt8', 'Not solved yet. Be the first!'))));
         noMatch.hidden = !(boards.length === 0 && !loading && (allBoards.length > 0 || (showOnline && search.trim())));
     }

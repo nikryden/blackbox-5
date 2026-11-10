@@ -255,7 +255,10 @@ export function gamePage(app, layout, game, timeLimitMs) {
                     app.save();
                     app.playRandom(newAtoms, minutesToMs(newMinutes));
                 }, 'block')),
-            h('a.btn.block.mt8', { href: app.url(`/library/${game.id}`), 'data-link': '' }, 'Open in library'));
+            h('a.btn.block.mt8', {
+                href: app.url(`/library/${game.id}`), 'data-link': '',
+                onclick: (e) => { if (!app.requireAccount('The game library')) { e.preventDefault(); e.stopPropagation(); } },
+            }, app.isGuest ? '🔒 Open in library' : 'Open in library'));
         resultCard.hidden = false;
         updateClock();
         buildLeaderboard();
@@ -266,7 +269,9 @@ export function gamePage(app, layout, game, timeLimitMs) {
         const next = library.nextToPlay(game, player);
         if (next) {
             return h('div.mt12',
-                button('Play next game ›', () => app.play(Layout.parse(next.code), next, timeLimitMs), 'accent big block'),
+                button(app.isGuest ? '🔒 Play next game ›' : 'Play next game ›', () => {
+                    if (app.requireAccount('Play next game')) app.play(Layout.parse(next.code), next, timeLimitMs);
+                }, app.isGuest ? 'big block' : 'accent big block'),
                 h('p.muted.small.mt4.ellipsis', `Next up: ${next.name}`));
         }
         const text = library.playableGames().some((g) => g !== game)

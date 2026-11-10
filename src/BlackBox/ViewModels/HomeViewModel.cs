@@ -22,11 +22,6 @@ public sealed partial class HomeViewModel : PageViewModel
         SelectedTime = TimeOption.FromMinutes(main.Settings.TimeLimitMinutes);
         RandomOpen = main.Settings.HomeRandomOpen ?? !IsSignedIn;
 
-        var games = main.Library.Games;
-        int solvedGames = main.Library.PlayableGames.Count(g => g.SolvedCount > 0);
-        LibrarySubtitle = games.Count == 0
-            ? "Every game you play, make or download"
-            : $"{Plural(games.Count, "game")} · {solvedGames} solved";
 
         if (main.Library.LegacyImportCount > 0)
         {
@@ -43,7 +38,23 @@ public sealed partial class HomeViewModel : PageViewModel
 
     public IReadOnlyList<TimeOption> TimeOptions => TimeOption.All;
 
-    public string LibrarySubtitle { get; }
+    public string LibrarySubtitle
+    {
+        get
+        {
+            var games = _main.Library.Games;
+            int solvedGames = _main.Library.PlayableGames.Count(g => g.SolvedCount > 0);
+            return _main.IsGuest ? "🔒 Free account: every game you play, make or download"
+                : games.Count == 0 ? "Every game you play, make or download"
+                : $"{Plural(games.Count, "game")} · {solvedGames} solved";
+        }
+    }
+
+    public string CreateSubtitle => _main.IsGuest
+        ? "🔒 Free account: hide the atoms yourself and challenge everyone"
+        : "Hide the atoms yourself and challenge everyone";
+
+    public string PlayCodeText => _main.IsGuest ? "🔒 Play a code" : "Play a code";
 
     public string? Notice { get; }
 
@@ -153,7 +164,13 @@ public sealed partial class HomeViewModel : PageViewModel
             var top = g.Leaderboard.FirstOrDefault();
             return new LatestGame(g.Name, Format.Atoms(g.AtomCount), top?.Player,
                 top is null ? null : $"{top.Score} pts · {Format.Duration(top.Duration)}",
-                new RelayCommand(() => _main.Play(g.Layout, g, SelectedTime.Limit)));
+                new RelayCommand(() =>
+                {
+                    if (_main.RequireAccount("Playing the games in your library"))
+                    {
+                        _main.Play(g.Layout, g, SelectedTime.Limit);
+                    }
+                }));
         }).ToList();
         LatestGames = items;
         LatestStatus = items.Count == 0 ? "No games yet. Create one and be the first on its leaderboard!" : null;
@@ -161,6 +178,10 @@ public sealed partial class HomeViewModel : PageViewModel
 
     private void PlayOnlineGame(string code, string name)
     {
+        if (!_main.RequireAccount("Playing the games other players made"))
+        {
+            return;
+        }
         if (!Layout.TryParse(code, out var layout))
         {
             return;
@@ -225,6 +246,9 @@ public sealed partial class HomeViewModel : PageViewModel
         OnPropertyChanged(nameof(IsSignedIn));
         OnPropertyChanged(nameof(PlayButtonText));
         OnPropertyChanged(nameof(PlayHint));
+        OnPropertyChanged(nameof(LibrarySubtitle));
+        OnPropertyChanged(nameof(CreateSubtitle));
+        OnPropertyChanged(nameof(PlayCodeText));
         PlayCommand.NotifyCanExecuteChanged();
         _ = LoadRewardsAsync();
     }
@@ -256,6 +280,10 @@ public sealed partial class HomeViewModel : PageViewModel
     [RelayCommand]
     private void PlayCode()
     {
+        if (!_main.RequireAccount("Playing a game code"))
+        {
+            return;
+        }
         string? code = _main.Dialogs.Prompt(
             "Play a game code",
             "Enter a game code someone shared with you, for example K3M9-7TQ2-ZX4PA.",

@@ -5,13 +5,14 @@ import { SoundEffect } from './audio/catalog.js';
 import { Layout } from './core/layout.js';
 import { Library } from './library.js';
 import { OnlineService } from './online.js';
-import { confirm, h, icon, toast } from './ui.js';
+import { accountPrompt, confirm, h, icon, toast } from './ui.js';
 import { editorPage } from './views/editor.js';
 import { gamePage } from './views/game.js';
 import { guidePage } from './views/guide.js';
 import { homePage } from './views/home.js';
 import { leaderboardsPage } from './views/leaderboards.js';
 import { libraryPage } from './views/library.js';
+import { lockedPage } from './views/locked.js';
 import { rewardsPage } from './views/rewards.js';
 import { settingsPage } from './views/settings.js';
 
@@ -30,6 +31,14 @@ const sounds = new SoundService(() => library.settings, `${base}/assets`, boot.m
 /** Everything a page needs. */
 const app = {
     base, boot, user, library, api, online, sounds,
+    /** Not signed in (on a site with accounts): only random games. */
+    isGuest: !!boot.accounts && !user,
+    /** True when the player may use `what`; for a guest it shows the "needs a free account" dialog and returns false. */
+    requireAccount(what) {
+        if (!app.isGuest) return true;
+        accountPrompt(base, what, !!boot.registrationOpen);
+        return false;
+    },
     save: () => library.save(),
     navigate,
     /** Starts a game. game: the saved game, or null for a new random layout. */
@@ -63,15 +72,23 @@ const routes = [
         library.save();
         return gamePage(app, layout, game, timeFromSettings());
     }],
-    [/^\/editor$/, () => editorPage(app, null)],
-    [/^\/editor\/([0-9a-f-]{36})$/, (id) => (library.find(id) ? editorPage(app, library.find(id)) : null)],
-    [/^\/library$/, () => libraryPage(app, null)],
-    [/^\/library\/([0-9a-f-]{36})$/, (id) => libraryPage(app, library.find(id))],
+    [/^\/editor$/, () => (app.isGuest ? lockedEditor() : editorPage(app, null))],
+    [/^\/editor\/([0-9a-f-]{36})$/, (id) => (app.isGuest ? lockedEditor() : library.find(id) ? editorPage(app, library.find(id)) : null)],
+    [/^\/library$/, () => (app.isGuest ? lockedLibrary() : libraryPage(app, null))],
+    [/^\/library\/([0-9a-f-]{36})$/, (id) => (app.isGuest ? lockedLibrary() : libraryPage(app, library.find(id)))],
     [/^\/leaderboards$/, () => leaderboardsPage(app, new URLSearchParams(location.search).get('online') !== '0')],
     [/^\/settings$/, () => settingsPage(app)],
     [/^\/guide$/, () => guidePage(app)],
     [/^\/rewards$/, () => rewardsPage(app)],
 ];
+
+function lockedLibrary() {
+    return lockedPage(app, 'Game library', 'The game library keeps every game you play, make or download, with your results. It needs a free account.');
+}
+
+function lockedEditor() {
+    return lockedPage(app, 'Create a game', 'Hide the atoms yourself and challenge everyone: making games needs a free account.');
+}
 
 function timeFromSettings() {
     const minutes = library.settings.timeLimitMinutes;

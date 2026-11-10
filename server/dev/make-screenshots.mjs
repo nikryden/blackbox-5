@@ -92,6 +92,39 @@ async function guess(page, cells) {
     await shot(page, 'solved');
 }
 
+// ----- the start page as a signed-in player sees it (home.png) -----
+// Nobody signs in: the page gets a stand-in user in its boot data, and the rewards and the newest games are
+// answered here, so the picture doesn't depend on what the dev database holds.
+{
+    const page = await open({ width: 1200, height: 800 });
+    const user = { userId: '99999999-0000-4000-8000-000000000001', username: 'Ada', playerId: '99999999-0000-4000-8000-000000000002' };
+    await page.addInitScript(([key, lib]) => localStorage.setItem(key, lib),
+        [`blackbox.library.user.${user.userId}`, JSON.stringify(seededLibrary())]);
+    await page.route(/\/play$/, async (route) => {
+        const response = await route.fetch();
+        const body = (await response.text()).replace('"user":null', `"user":${JSON.stringify(user)}`);
+        await route.fulfill({ response, body });
+    });
+    const catalog = await (await page.request.get(`${BASE}/api/v1/achievements/catalog`)).json();
+    const earned = ['first-solve', 'learner', 'clean-check', 'sharp-eye', 'speedrunner', 'big-box', 'leader', 'champion-1', 'game-maker'];
+    const items = catalog.items.map((b, i) => (earned.includes(b.id)
+        ? { ...b, unlocked: true, unlockedAt: new Date(Date.parse('2026-11-01T18:00:00Z') + i * 3600000).toISOString() }
+        : b));
+    await page.route('**/api/v1/achievements', (route) => route.fulfill({
+        json: { eligible: true, unlocked: earned.length, total: items.length, items, unseen: [] },
+    }));
+    const latest = others.slice(0, 5).map((f, i) => ({
+        code: f.code, name: ['Corner trap', 'The spiral', 'Twin peaks', 'Starfall', 'Midnight run'][i], atoms: f.atoms.length,
+        leader: i === 2 ? null : { playerName: players[(i * 2) % players.length], score: 8 + i * 3, gameTimeMs: 52000 + i * 17000 },
+    }));
+    await page.route('**/api/v1/leaderboard/latest*', (route) => route.fulfill({ json: { items: latest } }));
+    await page.goto(`${BASE}/play`);
+    await page.waitForSelector('.rewards-strip .reward-chip');
+    await clean(page);
+    await page.waitForTimeout(2600); // let the demo board fire a ray or two
+    await shot(page, 'home');
+}
+
 // ----- editor with the ray preview -----
 {
     const page = await open({ width: 1200, height: 800 });

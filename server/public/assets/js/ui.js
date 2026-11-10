@@ -117,6 +117,26 @@ export function confirm(title, message, yes = 'Yes', no = 'No') {
     });
 }
 
+/**
+ * Tells a guest that `what` needs a free account, with Create free account / Sign in / Not now.
+ * Guests can only play random games (like MainViewModel.RequireAccount in the app).
+ */
+export function accountPrompt(base, what, registrationOpen) {
+    const next = encodeURIComponent(location.pathname.slice(base.length) || '/play');
+    return modal('Free account needed', [
+        h('p', `${what} needs a free account.`),
+        h('p.muted', 'As a guest you can play random games with the number of atoms and time mode you choose. '
+            + 'A free account also puts your scores on the leaderboards and lets you earn reward badges.'),
+    ], {
+        cancelValue: null,
+        make: (close) => [
+            registrationOpen ? button('Create free account', () => { location.href = `${base}/register`; close('register'); }, 'accent') : null,
+            button('Sign in', () => { location.href = `${base}/login?next=${next}`; close('login'); }, registrationOpen ? '' : 'accent'),
+            button('Not now', () => close(null)),
+        ].filter(Boolean),
+    });
+}
+
 export function info(title, message) {
     return modal(title, h('p', message), { cancelValue: undefined, make: (close) => [button('OK', () => close(undefined), 'accent')] });
 }

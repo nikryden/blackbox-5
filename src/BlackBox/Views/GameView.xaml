@@ -191,7 +191,7 @@
                         </Border>
 
                         <StackPanel Visibility="{Binding NextGameName, Converter={StaticResource NotNullToVisibility}}" Margin="0,12,0,0">
-                            <Button Content="Play next game ›" Style="{StaticResource AccentButton}" Command="{Binding PlayNextCommand}"
+                            <Button Content="{Binding PlayNextText}" Style="{StaticResource AccentButton}" Command="{Binding PlayNextCommand}"
                                     MinHeight="40" />
                             <TextBlock Style="{StaticResource Muted}" FontSize="12" Margin="0,4,0,0" TextTrimming="CharacterEllipsis">
                                 <Run Text="Next up:" />

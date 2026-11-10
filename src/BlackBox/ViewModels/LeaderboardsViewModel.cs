@@ -161,7 +161,13 @@ public sealed partial class LeaderboardsViewModel : PageViewModel
                 g.Name,
                 $"{Format.Atoms(g.AtomCount)} · {Format.Origin(g.Origin)} · {Plural(g.PlayCount, "play")}",
                 LeaderRow.For(g, me, order),
-                () => _main.Play(g.Layout, g, CurrentTimeLimit)))
+                () =>
+                {
+                    if (_main.RequireAccount("Playing games from the leaderboards"))
+                    {
+                        _main.Play(g.Layout, g, CurrentTimeLimit);
+                    }
+                }))
             .ToList();
         Filter();
     }
@@ -237,6 +243,10 @@ public sealed partial class LeaderboardsViewModel : PageViewModel
     /// <summary>Adds an online game to the library (if needed) and plays it.</summary>
     private void PlayOnlineGame(GameInfo info)
     {
+        if (!_main.RequireAccount("Playing games from the leaderboards"))
+        {
+            return;
+        }
         if (!Layout.TryParse(info.Code, out var layout))
         {
             return;
