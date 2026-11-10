@@ -94,6 +94,10 @@ public sealed partial class GuideViewModel : PageViewModel
         {
             dot.IsCurrent = dot.Index == index;
         }
+        if (IsLast)
+        {
+            _main.Online?.GuideFinished(_main.Library.CurrentPlayer); // the "Learner" badge, when signed in
+        }
         Refresh();
     }
 

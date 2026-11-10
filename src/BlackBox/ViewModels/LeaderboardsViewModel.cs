@@ -161,7 +161,13 @@ public sealed partial class LeaderboardsViewModel : PageViewModel
                 g.Name,
                 $"{Format.Atoms(g.AtomCount)} · {Format.Origin(g.Origin)} · {Plural(g.PlayCount, "play")}",
                 LeaderRow.For(g, me, order),
-                () => _main.Play(g.Layout, g, CurrentTimeLimit)))
+                () =>
+                {
+                    if (_main.RequireAccount("Playing games from the leaderboards"))
+                    {
+                        _main.Play(g.Layout, g, CurrentTimeLimit);
+                    }
+                }))
             .ToList();
         Filter();
     }
@@ -201,7 +207,7 @@ public sealed partial class LeaderboardsViewModel : PageViewModel
                     rows, () => PlayOnlineGame(game));
             }));
             var standings = (await standingsTask).Items
-                .Select(s => new StandingRow(s.Rank, new PlayerStanding(s.PlayerName, s.FirstPlaces, s.GamesSolved, s.Plays), s.PlayerId == me))
+                .Select(s => new StandingRow(s.Rank, new PlayerStanding(s.PlayerName, s.FirstPlaces, s.GamesSolved, s.Plays), s.PlayerId == me, s.Rewards))
                 .ToList();
             if (version != _loadVersion)
             {
@@ -237,6 +243,10 @@ public sealed partial class LeaderboardsViewModel : PageViewModel
     /// <summary>Adds an online game to the library (if needed) and plays it.</summary>
     private void PlayOnlineGame(GameInfo info)
     {
+        if (!_main.RequireAccount("Playing games from the leaderboards"))
+        {
+            return;
+        }
         if (!Layout.TryParse(info.Code, out var layout))
         {
             return;
@@ -307,8 +317,11 @@ public sealed partial class LeaderboardsViewModel : PageViewModel
 }
 
 /// <summary>A player's line in the overall ranking.</summary>
-public sealed class StandingRow(int rank, PlayerStanding standing, bool isCurrentPlayer)
+/// <param name="rewards">Reward badges (online only; null for this computer's ranking).</param>
+public sealed class StandingRow(int rank, PlayerStanding standing, bool isCurrentPlayer, int? rewards = null)
 {
+    public string RewardsText => rewards?.ToString() ?? "";
+
     public int Rank => rank;
 
     public string Player => standing.Player;

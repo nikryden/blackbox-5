@@ -59,10 +59,13 @@
                                 <ColumnDefinition Width="54" />
                                 <ColumnDefinition Width="54" />
                                 <ColumnDefinition Width="44" />
+                                <ColumnDefinition Width="36" />
                             </Grid.ColumnDefinitions>
                             <TextBlock Grid.Column="2" Text="Leads" Style="{StaticResource FieldLabel}" TextAlignment="Right" ToolTip="Games where this player is first" />
                             <TextBlock Grid.Column="3" Text="Solved" Style="{StaticResource FieldLabel}" TextAlignment="Right" ToolTip="Different games solved" />
                             <TextBlock Grid.Column="4" Text="Plays" Style="{StaticResource FieldLabel}" TextAlignment="Right" />
+                            <TextBlock Grid.Column="5" Text="🏅" Style="{StaticResource FieldLabel}" TextAlignment="Right" ToolTip="Reward badges"
+                                       Visibility="{Binding ShowOnline, Converter={StaticResource BoolToVisibility}}" />
                         </Grid>
                         <ItemsControl ItemsSource="{Binding Standings}">
                             <ItemsControl.ItemTemplate>
@@ -75,6 +78,7 @@
                                                 <ColumnDefinition Width="54" />
                                                 <ColumnDefinition Width="54" />
                                                 <ColumnDefinition Width="44" />
+                                                <ColumnDefinition Width="36" />
                                             </Grid.ColumnDefinitions>
                                             <Border x:Name="Badge" Width="22" Height="22" CornerRadius="11" Background="#FF252D3A" HorizontalAlignment="Left">
                                                 <TextBlock x:Name="RankText" Text="{Binding Rank}" FontSize="11" FontWeight="SemiBold"
@@ -84,6 +88,7 @@
                                             <TextBlock Grid.Column="2" Text="{Binding FirstPlaces}" FontWeight="SemiBold" TextAlignment="Right" VerticalAlignment="Center" />
                                             <TextBlock Grid.Column="3" Text="{Binding GamesSolved}" TextAlignment="Right" VerticalAlignment="Center" />
                                             <TextBlock Grid.Column="4" Text="{Binding Plays}" Style="{StaticResource Muted}" TextAlignment="Right" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="5" Text="{Binding RewardsText}" TextAlignment="Right" VerticalAlignment="Center" />
                                         </Grid>
                                     </Border>
                                     <DataTemplate.Triggers>

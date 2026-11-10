@@ -49,20 +49,19 @@ export function libraryPage(app, selectGame) {
             h('a.btn.link.back-link', { href: app.url('/play'), 'data-link': '' }, '‹ Menu'),
             h('h1.page-title', 'Game library'), summary),
         h('div.row',
-            online.isSignedIn ? syncBar(app, () => render()) : null,
+            online.isSignedIn ? syncBar(app, () => { renderFilters(); render(); }) : null,
             h('a.btn', { href: app.url('/leaderboards'), 'data-link': '' }, 'Leaderboards'),
             button('Add a game code', importCode),
             h('a.btn', { href: app.url('/editor'), 'data-link': '' }, 'Create a game')));
 
     // ----- filters -----
-    const games = library.games;
     const searchInput = h('input.input', { type: 'search', placeholder: 'Search name, player or code', 'aria-label': 'Search', title: 'Search by name, author or game code' });
     searchInput.addEventListener('input', () => { search = searchInput.value; render(); });
     const originSelect = () => select([{ label: 'All types', value: null },
-        ...Object.values(GameOrigin).filter((o) => games.some((g) => g.origin === o)).map((o) => ({ label: originText(o), value: o }))],
+        ...Object.values(GameOrigin).filter((o) => library.games.some((g) => g.origin === o)).map((o) => ({ label: originText(o), value: o }))],
     origin, (v) => { origin = v; render(); }, { 'aria-label': 'Type' });
     const atomSelect = () => select([{ label: 'Any number of atoms', value: null },
-        ...[...new Set(games.map(atomCount))].sort((a, b) => a - b).map((n) => ({ label: atomsText(n), value: n }))],
+        ...[...new Set(library.games.map(atomCount))].sort((a, b) => a - b).map((n) => ({ label: atomsText(n), value: n }))],
     atoms, (v) => { atoms = v; render(); }, { 'aria-label': 'Atoms' });
     const playedSelect = () => select([
         { label: 'Played or not', value: 'All' }, { label: 'Never played', value: 'NeverPlayed' },
@@ -249,5 +248,11 @@ export function libraryPage(app, selectGame) {
             details));
 
     render();
+    // Opening the library syncs it (at most once a minute); the new games and results then show.
+    online.syncIfDue().then((result) => {
+        if (!result) return;
+        renderFilters();
+        render();
+    });
     return { el, title: 'Game library' };
 }

@@ -106,6 +106,42 @@
 .faq[open] summary::after { content: "–"; }
 .faq p { margin: 0 0 18px; }
 
+/* ----- account pitch ----- */
+.btn.nav-register { border-color: var(--accent-button); }
+.hero-note { margin: 14px 0 0; font-size: 14px; color: var(--muted); max-width: 32em; }
+.small-note { font-size: 14px; color: var(--muted) !important; margin-top: 12px; }
+
+/* ----- rewards: a badge wall like the game's Rewards page (badge-card styles are in app.css) ----- */
+.badge-showcase { position: relative; }
+.badge-wall { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.badge-wall .badge-card { padding: 12px; }
+.badge-wall .badge-medal { font-size: 24px; width: 30px; }
+.badge-wall .badge-text .muted { font-size: 12px; line-height: 1.4; }
+.badge-wall .badge-card.unlocked { box-shadow: 0 10px 30px rgba(224, 178, 58, 0.08); }
+.toast-demo {
+    display: flex; align-items: center; gap: 10px; margin: 0 auto 16px; width: fit-content; max-width: 100%;
+    padding: 10px 16px; border-radius: 10px; font-size: 14px; color: var(--text);
+    background: var(--toast); border: 1px solid var(--gold); box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+}
+.toast-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--gold); flex: none; }
+/* Progress widths as classes: the page's CSP (style-src 'self') allows no style attributes. */
+.fill.p0 { width: 2%; } .fill.p10 { width: 10%; } .fill.p20 { width: 20%; } .fill.p30 { width: 30%; }
+.fill.p40 { width: 40%; } .fill.p50 { width: 50%; } .fill.p60 { width: 60%; } .fill.p70 { width: 70%; }
+.fill.p80 { width: 80%; } .fill.p90 { width: 90%; } .fill.p100 { width: 100%; }
+
+/* ----- guest or free account ----- */
+.compare { margin-top: 32px; border: 1px solid var(--card-border); border-radius: var(--radius-card); overflow: hidden; background: var(--card); }
+.compare-row { display: grid; grid-template-columns: minmax(0, 1fr) 150px 170px; align-items: center; gap: 12px;
+    padding: 12px 20px; border-top: 1px solid var(--card-border); }
+.compare-row:first-child { border-top: 0; }
+.compare-head { background: var(--header-row); font-weight: 600; font-size: 14px; }
+.compare-row > span:not(:first-child) { text-align: center; }
+.compare .yes { color: var(--success); font-weight: 600; }
+.compare .no { color: var(--muted); }
+.compare .account-col { background: rgba(46, 196, 182, 0.06); align-self: stretch; display: flex; align-items: center;
+    justify-content: center; margin: -12px 0; padding: 12px 6px; }
+.compare-head .accent-text { font-size: 15px; }
+
 .cta {
     padding: 96px 0; border-top: 1px solid var(--card-border);
     background: radial-gradient(700px 320px at 50% 100%, rgba(46, 196, 182, 0.18), transparent 70%);
@@ -130,6 +166,7 @@
     .steps, .grid-features { grid-template-columns: 1fr 1fr; }
     .phone-shot { display: flex; justify-content: center; }
     .nav-links { display: none; }
+    .badge-wall { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 600px) {
     .landing .wrap { padding: 0 16px; }
@@ -137,7 +174,10 @@
     .steps, .grid-features { grid-template-columns: 1fr; }
     .numbers-row { grid-template-columns: 1fr 1fr; }
     .nav-row { gap: 12px; }
-    .nav-actions .btn.link { display: none; }
+    .nav-actions .btn.link, .nav-actions .nav-register { display: none; }
+    .badge-wall { grid-template-columns: 1fr; }
+    .compare-row { grid-template-columns: minmax(0, 1fr) 64px 92px; padding: 10px 12px; gap: 8px; font-size: 14px; }
+    .compare .account-col { margin: -10px 0; padding: 10px 4px; }
     .lead { font-size: 17px; }
     .phone-shot img { width: 240px; }
     .foot .muted { margin-left: 0; }

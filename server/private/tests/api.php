@@ -392,6 +392,21 @@ function runApiTests(string $base): void
         same([1, 2], array_column($standings, 'plays'));
     });
 
+    test('latest games with their leader, for the front page', function () use ($a, $code) {
+        [$status, $latest] = $a->call('GET', '/leaderboard/latest?limit=20', null, ['unsigned' => true]);
+        same(200, $status);
+        check(count($latest['items']) <= 20, 'limit');
+        $dates = array_column($latest['items'], 'createdAt');
+        $sorted = $dates;
+        rsort($sorted);
+        same($sorted, $dates, 'newest first');
+        $game = array_values(array_filter($latest['items'], fn($g) => $g['code'] === $code))[0] ?? null;
+        check($game !== null, 'the game is listed');
+        same('Ada L', $game['leader']['playerName']);
+        same(1, $game['leader']['rank']);
+        check(count($a->call('GET', '/leaderboard/latest')[1]['items']) <= 5, 'at most 5 by default');
+    });
+
     test('only the player who made a score can delete it', function () use ($a, $b, $pa, $pb, $code) {
         $items = $a->call('GET', "/games/$code/leaderboard")[1]['items'];
         $mine = array_values(array_filter($items, fn($i) => $i['playerId'] === $pa))[0];
@@ -436,7 +451,7 @@ function runApiTests(string $base): void
         check(str_contains($landing, 'Find it.') && str_contains($landing, '/assets/landing/hero.png'), 'the front page sells the game');
         check(!str_contains($landing, '<script'), 'the front page needs no JavaScript');
         check(!isset($headers['set-cookie']), 'no cookie on the front page');
-        foreach (['/play', '/play/game', '/leaderboards', '/library', '/settings', '/editor', '/guide', '/play/' . $play['code']] as $path) {
+        foreach (['/play', '/play/game', '/leaderboards', '/library', '/settings', '/editor', '/guide', '/rewards', '/play/' . $play['code']] as $path) {
             [$status, $page, $headers] = (new Browser($base))->get($path);
             same(200, $status, $path);
             check(preg_match('#/assets/v[0-9]+/js/app\.js#', $page) === 1 && str_contains($page, 'id="bb-boot"'), "$path is the game");

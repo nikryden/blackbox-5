@@ -18,6 +18,8 @@ public enum SoundEffect
     Solved,
     Failed,
     TimeUp,
+    /// <summary>A reward badge was unlocked.</summary>
+    Achievement,
 }
 
 /// <summary>Sounds that come with the game. All except <see cref="ArrowImpact"/> are synthesized.</summary>
@@ -33,6 +35,7 @@ public enum BuiltInSound
     Chime,
     WahWah,
     Buzzer,
+    Sparkle,
 }
 
 public enum SoundSourceKind
@@ -106,6 +109,7 @@ public static class SoundCatalog
         SoundEffect.Solved => BuiltInSound.Chime,
         SoundEffect.Failed => BuiltInSound.WahWah,
         SoundEffect.TimeUp => BuiltInSound.Buzzer,
+        SoundEffect.Achievement => BuiltInSound.Sparkle,
         _ => throw new ArgumentOutOfRangeException(nameof(effect)),
     };
 
@@ -121,6 +125,7 @@ public static class SoundCatalog
         BuiltInSound.Chime => "Victory chime",
         BuiltInSound.WahWah => "Sad trombone",
         BuiltInSound.Buzzer => "Buzzer",
+        BuiltInSound.Sparkle => "Sparkle",
         _ => sound.ToString(),
     };
 
@@ -135,6 +140,7 @@ public static class SoundCatalog
         SoundEffect.Solved => "Solved",
         SoundEffect.Failed => "Wrong atoms",
         SoundEffect.TimeUp => "Time's up",
+        SoundEffect.Achievement => "Reward",
         _ => effect.ToString(),
     };
 
@@ -149,6 +155,7 @@ public static class SoundCatalog
         SoundEffect.Solved => "You found all the atoms",
         SoundEffect.Failed => "You checked with wrong guesses",
         SoundEffect.TimeUp => "The time limit ran out",
+        SoundEffect.Achievement => "You unlock a reward badge",
         _ => "",
     };
 

@@ -1,0 +1,70 @@
+<UserControl x:Class="BlackBox.Views.AchievementsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- The Rewards page (web: views/rewards.js). -->
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="40,24" MaxWidth="1200">
+            <Button Content="‹ Menu" Style="{StaticResource LinkButton}" Command="{Binding BackCommand}" HorizontalAlignment="Left" Margin="-10,0,0,0" />
+            <TextBlock Text="Rewards" Style="{StaticResource PageTitle}" />
+            <TextBlock Text="{Binding Summary}" Style="{StaticResource Muted}" Margin="0,2,0,0" />
+
+            <Border Style="{StaticResource Card}" Margin="0,16,0,0" Padding="20,14"
+                    Visibility="{Binding IsSignedIn, Converter={StaticResource InverseBoolToVisibility}}">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="Sign in (Settings)" Style="{StaticResource AccentButton}"
+                            Command="{Binding OpenSettingsCommand}" Margin="12,0,0,0" />
+                    <TextBlock VerticalAlignment="Center" TextWrapping="Wrap"
+                               Text="Only signed-in players earn rewards: sign in and your games, wins and records unlock the badges below." />
+                </DockPanel>
+            </Border>
+
+            <ItemsControl ItemsSource="{Binding Groups}" Margin="0,8,0,0">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <StackPanel Margin="0,12,0,0">
+                            <TextBlock Text="{Binding Name}" Style="{StaticResource SectionTitle}" />
+                            <ItemsControl ItemsSource="{Binding Badges}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border x:Name="Card" Width="250" MinHeight="84" Margin="0,0,10,10" Padding="12,10" CornerRadius="10"
+                                                Background="{StaticResource CardBrush}" BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="1"
+                                                ToolTip="{Binding Description}">
+                                            <DockPanel>
+                                                <TextBlock x:Name="Medal" Text="{Binding Medal}" FontSize="26" Width="38" DockPanel.Dock="Left"
+                                                           FontFamily="Segoe UI Emoji" Opacity="0.35" VerticalAlignment="Top" />
+                                                <StackPanel>
+                                                    <TextBlock x:Name="Title" Text="{Binding Title}" FontWeight="SemiBold"
+                                                               Foreground="{StaticResource SecondaryTextBrush}" />
+                                                    <TextBlock Text="{Binding Description}" Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" />
+                                                    <TextBlock Text="{Binding UnlockedText}" Foreground="{StaticResource SuccessTextBrush}" FontSize="12"
+                                                               Visibility="{Binding UnlockedText, Converter={StaticResource NotNullToVisibility}}" />
+                                                    <DockPanel Margin="0,4,0,0" Visibility="{Binding HasProgress, Converter={StaticResource BoolToVisibility}}">
+                                                        <TextBlock DockPanel.Dock="Right" Text="{Binding ProgressText}" Style="{StaticResource Muted}" FontSize="12" Margin="8,0,0,0" />
+                                                        <ProgressBar Value="{Binding Progress, Mode=OneWay}" Maximum="{Binding Goal, Mode=OneWay}" Height="6"
+                                                                     Background="{StaticResource CardBorderBrush}" Foreground="{StaticResource AccentButtonBrush}"
+                                                                     BorderThickness="0" VerticalAlignment="Center" />
+                                                    </DockPanel>
+                                                </StackPanel>
+                                            </DockPanel>
+                                        </Border>
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding IsUnlocked}" Value="True">
+                                                <Setter TargetName="Card" Property="BorderBrush" Value="#FFE0B23A" />
+                                                <Setter TargetName="Card" Property="Background" Value="#FF201F1A" />
+                                                <Setter TargetName="Medal" Property="Opacity" Value="1" />
+                                                <Setter TargetName="Title" Property="Foreground" Value="{StaticResource PrimaryTextBrush}" />
+                                            </DataTrigger>
+                                        </DataTemplate.Triggers>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

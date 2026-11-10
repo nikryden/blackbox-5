@@ -73,6 +73,7 @@ export function guidePage(app, startStep = 0) {
         const last = index === GUIDE_STEPS.length - 1;
         next.hidden = last;
         menu.hidden = !last;
+        if (last) app.online.guideFinished();
         render();
     }
 

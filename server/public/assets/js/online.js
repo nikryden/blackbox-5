@@ -6,6 +6,7 @@ import { GameOrigin } from './library.js';
 
 export class OnlineService extends EventTarget {
     #busy = false;
+    #shownBadges = new Set();
 
     /**
      * @param {import('./api.js').Api} api
@@ -148,6 +149,54 @@ export class OnlineService extends EventTarget {
         }
     }
 
+    /**
+     * Syncs when the library is opened, unless one was started less than a minute ago (like
+     * OnlineService.SyncIfDueAsync). Returns the merge result, or null when nothing was downloaded.
+     */
+    async syncIfDue() {
+        const now = Date.now();
+        const last = Math.max(this.#lastAutoSync, this.lastSync?.getTime() ?? 0);
+        if (!this.isSignedIn || this.isSyncing || now - last < 60000) return null;
+        this.#lastAutoSync = now;
+        return this.syncAll();
+    }
+
+    #lastAutoSync = 0;
+
+    /** The signed-in user's badges (null for guests or offline); new ones are announced. */
+    async checkRewards() {
+        if (!this.isSignedIn) return null;
+        try {
+            const result = await this.api.myAchievements();
+            this.#unlocked(result.unseen);
+            return result;
+        } catch {
+            return null;
+        }
+    }
+
+    /** The how-to-play guide was finished: the "Learner" badge. */
+    async guideFinished() {
+        if (!this.isSignedIn) return;
+        try {
+            this.#unlocked((await this.api.guideDone()).unlocked);
+        } catch {
+            // Offline: it is earned the next time.
+        }
+    }
+
+    /**
+     * Badges the server says were unlocked and not shown yet: raises "unlocked" (app.js shows them) once per badge
+     * and tells the server they were shown.
+     */
+    #unlocked(list) {
+        const fresh = (list ?? []).filter((b) => !this.#shownBadges.has(b.id));
+        if (fresh.length === 0) return;
+        fresh.forEach((b) => this.#shownBadges.add(b.id));
+        this.dispatchEvent(new CustomEvent('unlocked', { detail: fresh }));
+        this.api.seenAchievements(fresh.map((b) => b.id)).catch(() => {});
+    }
+
     /** At sign-in: get this user's own games and plays from other browsers and the app. */
     async syncMine() {
         if (!this.isSignedIn) return;
@@ -168,12 +217,14 @@ export class OnlineService extends EventTarget {
             case 'game': {
                 const result = await this.api.uploadGame(item.code, game?.name ?? item.name, item.type);
                 if (game) game.onServer = true;
+                this.#unlocked(result?.unlocked);
                 return result;
             }
             case 'score': {
                 const saved = await this.api.submitScore(item.code, item.body);
                 const play = game?.plays.find((p) => p.scoreId === item.scoreId);
                 if (play) play.onlineId = saved.id;
+                this.#unlocked(saved?.unlocked);
                 return saved;
             }
             case 'rename':

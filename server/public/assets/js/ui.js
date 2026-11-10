@@ -117,6 +117,26 @@ export function confirm(title, message, yes = 'Yes', no = 'No') {
     });
 }
 
+/**
+ * Tells a guest that `what` needs a free account, with Create free account / Sign in / Not now.
+ * Guests can only play random games (like MainViewModel.RequireAccount in the app).
+ */
+export function accountPrompt(base, what, registrationOpen) {
+    const next = encodeURIComponent(location.pathname.slice(base.length) || '/play');
+    return modal('Free account needed', [
+        h('p', `${what} needs a free account.`),
+        h('p.muted', 'As a guest you can play random games with the number of atoms and time mode you choose. '
+            + 'A free account also puts your scores on the leaderboards and lets you earn reward badges.'),
+    ], {
+        cancelValue: null,
+        make: (close) => [
+            registrationOpen ? button('Create free account', () => { location.href = `${base}/register`; close('register'); }, 'accent') : null,
+            button('Sign in', () => { location.href = `${base}/login?next=${next}`; close('login'); }, registrationOpen ? '' : 'accent'),
+            button('Not now', () => close(null)),
+        ].filter(Boolean),
+    });
+}
+
 export function info(title, message) {
     return modal(title, h('p', message), { cancelValue: undefined, make: (close) => [button('OK', () => close(undefined), 'accent')] });
 }
@@ -235,6 +255,7 @@ export function icon(name) {
         edit: 'M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4',
         delete: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10 11v6M14 11v6',
         play: 'M7 5l12 7-12 7z',
+        library: 'M4 4h4v16H4zM10 4h4v16h-4zM16.5 5.2l3.8 1-3.9 14.6-3.8-1z',
         reset: 'M4 12a8 8 0 1 0 2.3-5.7L4 8.6M4 4v4.6h4.6',
     };
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');

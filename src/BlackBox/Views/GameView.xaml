@@ -190,9 +190,23 @@
                             </StackPanel>
                         </Border>
 
-                        <Button Content="Play this game again" Style="{StaticResource AccentButton}" Command="{Binding PlayAgainCommand}"
-                                Margin="0,12,0,0" MinHeight="40" />
-                        <Border Style="{StaticResource Card}" Margin="0,12,0,0" Padding="14,12">
+                        <StackPanel Visibility="{Binding NextGameName, Converter={StaticResource NotNullToVisibility}}" Margin="0,12,0,0">
+                            <Button Content="{Binding PlayNextText}" Style="{StaticResource AccentButton}" Command="{Binding PlayNextCommand}"
+                                    MinHeight="40" />
+                            <TextBlock Style="{StaticResource Muted}" FontSize="12" Margin="0,4,0,0" TextTrimming="CharacterEllipsis">
+                                <Run Text="Next up:" />
+                                <Run Text="{Binding NextGameName, Mode=OneWay}" />
+                            </TextBlock>
+                        </StackPanel>
+                        <StackPanel Visibility="{Binding NoNextGameText, Converter={StaticResource NotNullToVisibility}}" Margin="0,12,0,0">
+                            <TextBlock Text="{Binding NoNextGameText}" TextWrapping="Wrap" FontWeight="SemiBold" />
+                            <Button Content="Create a game ›" Style="{StaticResource LinkButton}" Command="{Binding CreateGameCommand}"
+                                    HorizontalAlignment="Left" Margin="-10,2,0,0" />
+                        </StackPanel>
+                        <Button Content="Play this game again" Style="{StaticResource FlatButton}" Command="{Binding PlayAgainCommand}"
+                                Margin="0,8,0,0" MinHeight="40" />
+                        <Border Style="{StaticResource Card}" Margin="0,12,0,0" Padding="14,12"
+                                Visibility="{Binding IsRandom, Converter={StaticResource BoolToVisibility}}">
                             <StackPanel>
                                 <TextBlock Text="New random game" FontWeight="SemiBold" Margin="0,0,0,8" />
                                 <Grid>
@@ -217,6 +231,23 @@
                             </StackPanel>
                         </Border>
                         <Button Content="Open in library" Style="{StaticResource FlatButton}" Command="{Binding OpenLibraryCommand}" Margin="0,8,0,0" />
+                    </StackPanel>
+                </Border>
+
+                <!-- Reward badges this play unlocked -->
+                <Border Style="{StaticResource Card}" Margin="0,16,0,0" Padding="14,12" BorderBrush="#FFE0B23A"
+                        Visibility="{Binding RewardTitle, Converter={StaticResource NotNullToVisibility}}">
+                    <Border.Background>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                            <GradientStop Color="#FF2A2616" Offset="0" />
+                            <GradientStop Color="#FF151B24" Offset="0.6" />
+                        </LinearGradientBrush>
+                    </Border.Background>
+                    <StackPanel>
+                        <TextBlock Text="{Binding RewardTitle}" FontWeight="SemiBold" Margin="0,0,0,6" />
+                        <TextBlock Text="{Binding RewardText}" TextWrapping="Wrap" />
+                        <Button Content="See all rewards ›" Style="{StaticResource LinkButton}" Command="{Binding OpenRewardsCommand}"
+                                HorizontalAlignment="Left" Margin="-10,4,0,-6" />
                     </StackPanel>
                 </Border>
 

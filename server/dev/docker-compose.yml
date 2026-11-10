@@ -15,6 +15,7 @@ services:
     volumes:
       - ../private/sql/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
       - ../private/sql/migrations/002_users.sql:/docker-entrypoint-initdb.d/02-users.sql:ro
+      - ../private/sql/migrations/003_achievements.sql:/docker-entrypoint-initdb.d/03-achievements.sql:ro
     ports:
       - "3307:3306"
     healthcheck:

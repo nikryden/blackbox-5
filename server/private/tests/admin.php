@@ -117,7 +117,8 @@ function runAdminTests(string $base, Db $db, Browser $admin, string $adminPasswo
         // The dev config is read-only, so the server shows the new config.php to paste instead.
         check(str_contains($page, 'could not be saved'), 'manual config shown');
         check(str_contains($page, 'dbname=bb_switch_test'), 'with the new database');
-        same(2, (int)$root->value("SELECT MAX(version) FROM bb_switch_test.schema_version"), 'tables created and migrated');
+        $latest = 1 + count(glob(dirname(__DIR__) . '/sql/migrations/*.sql'));
+        same($latest, (int)$root->value("SELECT MAX(version) FROM bb_switch_test.schema_version"), 'tables created and migrated');
         same(1, (int)$root->value("SELECT COUNT(*) FROM bb_switch_test.admins WHERE username = 'nik'"), 'admin copied');
         $root->run('DROP DATABASE bb_switch_test');
     });

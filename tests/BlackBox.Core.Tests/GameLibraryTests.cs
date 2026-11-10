@@ -484,4 +484,77 @@ public sealed class GameLibraryTests : IDisposable
         Assert.Equal(0, again.LegacyImportCount);
         Assert.Equal(2, again.Games.Count);
     }
+
+    private static PlayRecord PlayBy(string player, bool solved) => new()
+    {
+        PlayedAt = DateTimeOffset.Now, Player = player, Outcome = solved ? GameOutcome.Solved : GameOutcome.GaveUp,
+        Score = 9, Duration = TimeSpan.FromSeconds(60), RaysFired = 4,
+    };
+
+    /// <summary>Four library games a, b, c, d (oldest first) and one random game; same cases as the web game's test.</summary>
+    private (GameLibrary Library, SavedGame A, SavedGame B, SavedGame C, SavedGame D, SavedGame Random) PlayableSetup()
+    {
+        var library = NewLibrary();
+        var start = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        var d = library.Import(L((3, 3)), "d");
+        var a = library.AddCreated("a", L((0, 0)));
+        var c = library.Import(L((2, 2)), "c");
+        var b = library.AddCreated("b", L((1, 1)));
+        var random = library.GetOrAddRandom(L((4, 4)));
+        (a.CreatedAt, b.CreatedAt, c.CreatedAt, d.CreatedAt, random.CreatedAt) = (start, start.AddDays(1), start.AddDays(2), start.AddDays(3), start);
+        c.Origin = GameOrigin.Online;
+        return (library, a, b, c, d, random);
+    }
+
+    [Fact]
+    public void Playable_games_leave_out_random_games_and_are_oldest_first()
+    {
+        var (library, a, b, c, d, _) = PlayableSetup();
+        Assert.Equal([a, b, c, d], library.PlayableGames);
+    }
+
+    [Fact]
+    public void Next_game_is_the_next_one_not_played_then_the_next_one_not_solved()
+    {
+        var (library, a, b, c, d, random) = PlayableSetup();
+        Assert.Same(a, library.NextToPlay(null, "Ada"));
+        Assert.Same(a, library.NextToPlay(random, "Ada"));
+        Assert.Same(c, library.NextToPlay(b, "Ada"));
+        Assert.Same(a, library.NextToPlay(d, "Ada"));
+
+        library.RecordPlay(c, PlayBy("Ada", solved: true));
+        library.RecordPlay(d, PlayBy("Bob", solved: true)); // someone else's play doesn't count
+        Assert.Same(d, library.NextToPlay(b, "ada"));
+
+        library.RecordPlay(a, PlayBy("Ada", solved: false));
+        library.RecordPlay(b, PlayBy("Ada", solved: false));
+        library.RecordPlay(d, PlayBy("Ada", solved: true));
+        // Everything played: the next one not solved, never the current game.
+        Assert.Same(a, library.NextToPlay(d, "Ada"));
+        Assert.Same(b, library.NextToPlay(a, "Ada"));
+        Assert.Same(a, library.NextToPlay(b, "Ada"));
+
+        library.RecordPlay(a, PlayBy("Ada", solved: true));
+        Assert.Null(library.NextToPlay(b, "Ada"));
+        Assert.Same(b, library.NextToPlay(null, "Ada"));
+    }
+
+    [Fact]
+    public void Random_game_is_one_not_played_then_one_not_solved()
+    {
+        var (library, a, b, c, d, _) = PlayableSetup();
+        library.RecordPlay(a, PlayBy("Ada", solved: true));
+        library.RecordPlay(b, PlayBy("Ada", solved: false));
+        var rng = new Random(1);
+        for (int i = 0; i < 20; i++)
+        {
+            Assert.Contains(library.RandomToPlay("Ada", rng), new[] { c, d });
+        }
+        Assert.Same(d, library.RandomToPlay("Ada", rng, except: c));
+
+        library.RecordPlay(c, PlayBy("Ada", solved: true));
+        library.RecordPlay(d, PlayBy("Ada", solved: true));
+        Assert.Same(b, library.RandomToPlay("Ada", rng));
+        Assert.Null(library.RandomToPlay("Ada", rng, except: b));
+    }
 }

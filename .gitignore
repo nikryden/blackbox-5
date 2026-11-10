@@ -437,3 +437,6 @@ server/private/logs/
 
 # Local database dumps (contain user data)
 dbBackup/
+
+# Upload packages for the server (made from the working tree)
+deploy/

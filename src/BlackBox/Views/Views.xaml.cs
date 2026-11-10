@@ -24,6 +24,11 @@ public partial class GuideView : UserControl
     public GuideView() => InitializeComponent();
 }
 
+public partial class AchievementsView : UserControl
+{
+    public AchievementsView() => InitializeComponent();
+}
+
 public partial class SettingsView : UserControl
 {
     public SettingsView() => InitializeComponent();

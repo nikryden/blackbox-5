@@ -9,6 +9,7 @@ namespace BlackBox\Server\Tests;
 
 use BlackBox\Server\Config;
 use BlackBox\Server\Db;
+use BlackBox\Server\Game\Achievements;
 use BlackBox\Server\Game\Layout;
 use BlackBox\Server\Game\RayTracer;
 use BlackBox\Server\Game\Scorer;
@@ -239,6 +240,19 @@ Line 2", '<p>Hi</p>');
 Line 2"), 'CRLF line endings');
     check(str_contains($body, 'text/html'), 'html part');
     check(!(new Mailer(['transport' => 'smtp', 'from' => 'no-reply@example.com']))->isConfigured(), 'smtp needs a host');
+});
+
+test('rewards: longest run of days, and every badge is described', function () {
+    same(0, Achievements::longestStreak([]));
+    same(1, Achievements::longestStreak(['2026-01-05']));
+    same(3, Achievements::longestStreak(['2026-01-01', '2026-01-03', '2026-01-04', '2026-01-05', '2026-01-07']));
+    same(2, Achievements::longestStreak(['2026-02-28', '2026-03-01']), 'across a month end');
+    foreach (Achievements::ALL as $id => [$group, $title, $description, $goal]) {
+        check((bool)preg_match('/^[a-z0-9-]{1,32}$/', $id), "$id fits player_achievements.achievement");
+        check(in_array($group, ['First steps', 'Skill', 'Persistence', 'Competition', 'Creator'], true), "$id group");
+        check($title !== '' && str_ends_with($description, '.'), "$id texts");
+        check($goal === null || $goal > 0, "$id goal");
+    }
 });
 
 test('migration files split into statements and are numbered', function () {
