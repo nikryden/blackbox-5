@@ -26,6 +26,7 @@
             <DataTemplate DataType="{x:Type vm:SettingsViewModel}"><views:SettingsView /></DataTemplate>
             <DataTemplate DataType="{x:Type vm:LeaderboardsViewModel}"><views:LeaderboardsView /></DataTemplate>
             <DataTemplate DataType="{x:Type vm:GuideViewModel}"><views:GuideView /></DataTemplate>
+            <DataTemplate DataType="{x:Type vm:AchievementsViewModel}"><views:AchievementsView /></DataTemplate>
         </ResourceDictionary>
     </Application.Resources>
 </Application>

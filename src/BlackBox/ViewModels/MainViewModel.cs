@@ -1,5 +1,6 @@
 using System.IO;
 using BlackBox.Core;
+using BlackBox.Core.Audio;
 using BlackBox.Core.Library;
 using BlackBox.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -19,6 +20,7 @@ public sealed partial class MainViewModel : ObservableObject
         {
             online.LibraryUpdated += (_, _) => RefreshAfterDownload();
             online.Notice += (_, message) => ShowToast(message);
+            online.BadgesUnlocked += (_, e) => OnBadgesUnlocked(e);
         }
         Time = time ?? TimeProvider.System;
         CurrentPage = new HomeViewModel(this);
@@ -104,7 +106,12 @@ public sealed partial class MainViewModel : ObservableObject
 
     public void ShowHome() => Navigate(new HomeViewModel(this));
 
-    public void ShowLibrary(SavedGame? select = null) => Navigate(new LibraryViewModel(this, select));
+    /// <summary>Opens the library and syncs it with the online service (at most once a minute).</summary>
+    public void ShowLibrary(SavedGame? select = null)
+    {
+        Navigate(new LibraryViewModel(this, select));
+        _ = Online?.SyncIfDueAsync();
+    }
 
     public void ShowSettings() => Navigate(new SettingsViewModel(this));
 
@@ -113,6 +120,19 @@ public sealed partial class MainViewModel : ObservableObject
     public void ShowEditor(SavedGame? edit = null) => Navigate(new EditorViewModel(this, edit));
 
     public void ShowGuide() => Navigate(new GuideViewModel(this));
+
+    public void ShowRewards() => Navigate(new AchievementsViewModel(this));
+
+    /// <summary>New reward badges: a sound and a toast; the page may show them too.</summary>
+    private void OnBadgesUnlocked(BadgesUnlockedEventArgs e)
+    {
+        Sounds.Play(SoundEffect.Achievement);
+        var badges = e.Badges;
+        ShowToast(badges.Count == 1
+            ? $"🏅 Reward unlocked: {badges[0].Title}. {badges[0].Description}"
+            : $"🏅 {badges.Count} rewards unlocked: {string.Join(", ", badges.Select(b => b.Title))}");
+        CurrentPage.OnBadgesUnlocked(e);
+    }
 
     /// <summary>Starts a game. <paramref name="game"/> is null for a new random game (saved when finished).</summary>
     public void Play(Layout layout, SavedGame? game, TimeSpan? timeLimit) =>

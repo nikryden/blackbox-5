@@ -39,6 +39,10 @@ export const displayCode = (game) => Layout.formatCode(game.code);
 export const playCount = (game) => game.plays.length;
 export const solvedCount = (game) => game.plays.filter((p) => p.outcome === 'Solved').length;
 export const isSolved = (play) => play.outcome === 'Solved';
+/** Whether this player has played the game (solved or not). */
+export const hasPlayed = (game, player) => game.plays.some((p) => eq(p.player, player));
+/** Whether this player has solved the game. */
+export const hasSolved = (game, player) => game.plays.some((p) => isSolved(p) && eq(p.player, player));
 const byScore = (a, b) => a.score - b.score || a.durationMs - b.durationMs;
 const byTime = (a, b) => a.durationMs - b.durationMs || a.score - b.score;
 
@@ -210,6 +214,31 @@ export class Library {
     }
 
     /** Players ordered by how many games they lead, then by how many different games they have solved. */
+    /** The games "Play next game" and "Play a random game" choose from: every game except random ones, oldest first. */
+    playableGames() {
+        return this.games.filter((g) => g.origin !== GameOrigin.Random)
+            .sort((a, b) => time(a.createdAt) - time(b.createdAt) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    }
+
+    /**
+     * The game to play after `current`: the next one (going round) this player has not played, else the next one
+     * they have not solved. Never `current` itself; null when there is none. Like GameLibrary.NextToPlay.
+     */
+    nextToPlay(current, player) {
+        const games = this.playableGames();
+        const start = games.indexOf(current) + 1; // 0 when current is null or a random game
+        const round = [...games.slice(start), ...games.slice(0, start)].filter((g) => g !== current);
+        return round.find((g) => !hasPlayed(g, player)) ?? round.find((g) => !hasSolved(g, player)) ?? null;
+    }
+
+    /** A random game this player has not played, else one they have not solved; never `except`. Null when there is none. */
+    randomToPlay(player, random = Math.random, except = null) {
+        const games = this.playableGames().filter((g) => g !== except);
+        let pool = games.filter((g) => !hasPlayed(g, player));
+        if (pool.length === 0) pool = games.filter((g) => !hasSolved(g, player));
+        return pool.length ? pool[Math.floor(random() * pool.length)] : null;
+    }
+
     standings() {
         const names = [];
         for (const g of this.games) for (const p of g.plays) {

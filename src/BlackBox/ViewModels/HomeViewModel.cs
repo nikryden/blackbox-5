@@ -1,10 +1,16 @@
 using BlackBox.Core;
 using BlackBox.Core.Library;
+using System.Net.Http;
+using BlackBox.Core.Online;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
 namespace BlackBox.ViewModels;
 
+/// <summary>
+/// The start page: the main play button, the big menu buttons, the newest games with their leaders, the player,
+/// the rules and a folding "New random game". Same as the web game's views/home.js (which also has a demo board).
+/// </summary>
 public sealed partial class HomeViewModel : PageViewModel
 {
     private readonly MainViewModel _main;
@@ -14,27 +20,21 @@ public sealed partial class HomeViewModel : PageViewModel
         _main = main;
         SelectedAtomCount = Math.Clamp(main.Settings.RandomAtomCount, AtomCounts[0], AtomCounts[^1]);
         SelectedTime = TimeOption.FromMinutes(main.Settings.TimeLimitMinutes);
+        RandomOpen = main.Settings.HomeRandomOpen ?? !IsSignedIn;
 
-        var now = main.Time.GetLocalNow();
         var games = main.Library.Games;
-        RecentGames = games
-            .Where(g => g.LastPlayedHere is not null)
-            .OrderByDescending(g => g.LastPlayedHere)
-            .Take(5)
-            .Select(g => new RecentGame(g, now, game => _main.Play(game.Layout, game, SelectedTime.Limit)))
-            .ToList();
-
-        int plays = games.Sum(g => g.PlayCount);
-        int solved = games.Sum(g => g.SolvedCount);
-        LibrarySummary = games.Count == 0
-            ? "No saved games yet. Finished random games and games you create are saved here."
-            : $"{Plural(games.Count, "game")} · {Plural(plays, "play")} · {solved} solved";
+        int solvedGames = main.Library.PlayableGames.Count(g => g.SolvedCount > 0);
+        LibrarySubtitle = games.Count == 0
+            ? "Every game you play, make or download"
+            : $"{Plural(games.Count, "game")} · {solvedGames} solved";
 
         if (main.Library.LegacyImportCount > 0)
         {
             int count = main.Library.LegacyImportCount;
             Notice = $"Imported {count} {(count == 1 ? "game" : "games")} and their scores from the 2012 version of BlackBox.";
         }
+        _ = LoadLatestAsync();
+        _ = LoadRewardsAsync();
     }
 
     private static string Plural(int count, string word) => count == 1 ? $"1 {word}" : $"{count} {word}s";
@@ -43,11 +43,7 @@ public sealed partial class HomeViewModel : PageViewModel
 
     public IReadOnlyList<TimeOption> TimeOptions => TimeOption.All;
 
-    public IReadOnlyList<RecentGame> RecentGames { get; }
-
-    public bool HasRecentGames => RecentGames.Count > 0;
-
-    public string LibrarySummary { get; }
+    public string LibrarySubtitle { get; }
 
     public string? Notice { get; }
 
@@ -63,8 +59,52 @@ public sealed partial class HomeViewModel : PageViewModel
 
     public override void OnLeft() => _main.SaveLibrary();
 
+    // ----- the main button -----
+
+    /// <summary>
+    /// Signed in: a random library game not played yet (else not solved yet). Not signed in: a new random game
+    /// with the atoms and time mode chosen under "New random game".
+    /// </summary>
+    public string PlayButtonText => IsSignedIn ? "Play a random game" : "Play now";
+
+    private bool CanPlay() => !IsSignedIn || _main.Library.RandomToPlay(SelectedPlayer, Random.Shared) is not null;
+
+    [RelayCommand(CanExecute = nameof(CanPlay))]
+    private void Play()
+    {
+        if (!IsSignedIn)
+        {
+            PlayRandom();
+            return;
+        }
+        if (_main.Library.RandomToPlay(SelectedPlayer, Random.Shared) is { } game)
+        {
+            _main.Play(game.Layout, game, SelectedTime.Limit);
+        }
+    }
+
+    /// <summary>Under the main button when signed in.</summary>
+    public string? PlayHint => !IsSignedIn ? null
+        : _main.Library.RandomToPlay(SelectedPlayer, Random.Shared) is not null
+            ? "A game from the library you have not played yet, or not solved yet."
+            : _main.Library.PlayableGames.Count > 0
+                ? "You have solved every game in your library. Try a new random game below, or create one."
+                : "No games in your library yet: open the library to download the online games.";
+
+    // ----- New random game (folds open) -----
+
+    [ObservableProperty]
+    public partial bool RandomOpen { get; set; }
+
+    partial void OnRandomOpenChanged(bool value) => _main.Settings.HomeRandomOpen = value;
+
+    [RelayCommand]
+    private void ToggleRandom() => RandomOpen = !RandomOpen;
+
     [RelayCommand]
     private void PlayRandom() => _main.PlayRandom(SelectedAtomCount, SelectedTime.Limit);
+
+    // ----- menu -----
 
     [RelayCommand]
     private void CreateGame() => _main.ShowEditor();
@@ -81,6 +121,87 @@ public sealed partial class HomeViewModel : PageViewModel
     [RelayCommand]
     private void OpenGuide() => _main.ShowGuide();
 
+    // ----- newest games and their leaders -----
+
+    [ObservableProperty]
+    public partial IReadOnlyList<LatestGame> LatestGames { get; private set; } = [];
+
+    /// <summary>"Loading…" or why the list is empty; null when games are shown.</summary>
+    [ObservableProperty]
+    public partial string? LatestStatus { get; private set; } = "Loading…";
+
+    /// <summary>The newest online games with their leaders; without the online service, the newest library games.</summary>
+    private async Task LoadLatestAsync()
+    {
+        List<LatestGame>? items = null;
+        if (_main.Online?.Api is { } api)
+        {
+            try
+            {
+                var latest = await api.GetLatestLeadersAsync(5);
+                items = latest.Items.Select(g => new LatestGame(g.Name, Format.Atoms(g.Atoms),
+                    g.Leader?.PlayerName, g.Leader is { } l ? $"{l.Score} pts · {Format.Duration(TimeSpan.FromMilliseconds(l.GameTimeMs))}" : null,
+                    new RelayCommand(() => PlayOnlineGame(g.Code, g.Name)))).ToList();
+            }
+            catch (Exception e) when (e is ApiException or HttpRequestException or TaskCanceledException)
+            {
+                // Offline: show this computer's games instead.
+            }
+        }
+        items ??= _main.Library.PlayableGames.Reverse().Take(5).Select(g =>
+        {
+            var top = g.Leaderboard.FirstOrDefault();
+            return new LatestGame(g.Name, Format.Atoms(g.AtomCount), top?.Player,
+                top is null ? null : $"{top.Score} pts · {Format.Duration(top.Duration)}",
+                new RelayCommand(() => _main.Play(g.Layout, g, SelectedTime.Limit)));
+        }).ToList();
+        LatestGames = items;
+        LatestStatus = items.Count == 0 ? "No games yet. Create one and be the first on its leaderboard!" : null;
+    }
+
+    private void PlayOnlineGame(string code, string name)
+    {
+        if (!Layout.TryParse(code, out var layout))
+        {
+            return;
+        }
+        var game = _main.Library.FindByLayout(layout) ?? _main.Library.Import(layout, name);
+        _main.SaveLibrary();
+        _main.Play(layout, game, SelectedTime.Limit);
+    }
+
+    // ----- rewards -----
+
+    [ObservableProperty]
+    public partial string RewardsSummary { get; private set; } = "Loading…";
+
+    /// <summary>The three latest badges ("🎯 Sharp eye").</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<string> RewardChips { get; private set; } = [];
+
+    private async Task LoadRewardsAsync()
+    {
+        RewardChips = [];
+        if (!IsSignedIn)
+        {
+            RewardsSummary = "Sign in to earn reward badges for your games, wins and records.";
+            return;
+        }
+        RewardsSummary = "Loading…";
+        var info = await _main.Online!.GetRewardsAsync(SelectedPlayer);
+        if (info is null)
+        {
+            RewardsSummary = "The rewards could not be loaded.";
+            return;
+        }
+        RewardsSummary = $"{info.Unlocked} of {info.Total} unlocked";
+        RewardChips = info.Items.Where(i => i.Unlocked).OrderByDescending(i => i.UnlockedAt).Take(3)
+            .Select(i => $"{Medals.For(i.Group)} {i.Title}").ToList();
+    }
+
+    [RelayCommand]
+    private void OpenRewards() => _main.ShowRewards();
+
     // ----- players -----
 
     public IReadOnlyList<string> Players => _main.Library.Players.ToList();
@@ -93,10 +214,19 @@ public sealed partial class HomeViewModel : PageViewModel
             if (value is null || value == _main.Library.CurrentPlayer) return;
             _main.Library.SelectPlayer(value);
             _main.SaveLibrary();
-            OnPropertyChanged();
-            OnPropertyChanged(nameof(AccountText));
-            OnPropertyChanged(nameof(IsSignedIn));
+            PlayerChanged();
         }
+    }
+
+    private void PlayerChanged()
+    {
+        OnPropertyChanged(nameof(SelectedPlayer));
+        OnPropertyChanged(nameof(AccountText));
+        OnPropertyChanged(nameof(IsSignedIn));
+        OnPropertyChanged(nameof(PlayButtonText));
+        OnPropertyChanged(nameof(PlayHint));
+        PlayCommand.NotifyCanExecuteChanged();
+        _ = LoadRewardsAsync();
     }
 
     /// <summary>Whether the current player shares online (signed in), shown under "Playing as" when online is on.</summary>
@@ -120,9 +250,7 @@ public sealed partial class HomeViewModel : PageViewModel
         _main.Library.AddPlayer(name);
         _main.SaveLibrary();
         OnPropertyChanged(nameof(Players));
-        OnPropertyChanged(nameof(SelectedPlayer));
-        OnPropertyChanged(nameof(AccountText));
-        OnPropertyChanged(nameof(IsSignedIn));
+        PlayerChanged();
     }
 
     [RelayCommand]
@@ -145,15 +273,8 @@ public sealed partial class HomeViewModel : PageViewModel
     private void Exit() => _main.RequestClose();
 }
 
-public sealed class RecentGame(SavedGame game, DateTimeOffset now, Action<SavedGame> play)
+/// <summary>One of the newest games on the home page, with its leader (null when nobody has solved it).</summary>
+public sealed record LatestGame(string Name, string Details, string? Leader, string? LeaderScore, IRelayCommand PlayCommand)
 {
-    public string Name => game.Name;
-
-    public string Details => $"{Format.Atoms(game.AtomCount)} · {Format.Origin(game.Origin)} · {Format.Relative(game.LastPlayedHere, now)}";
-
-    public string Best => game.Best is { } best
-        ? $"Best {best.Score} pts · {Format.Duration(best.Duration)}{(string.IsNullOrWhiteSpace(best.Player) ? "" : $" · {best.Player}")}"
-        : "Not solved yet";
-
-    public IRelayCommand PlayCommand { get; } = new RelayCommand(() => play(game));
+    public bool HasLeader => Leader is not null;
 }

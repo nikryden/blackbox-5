@@ -5,7 +5,7 @@ import { cellIndex } from '../core/board.js';
 import { Layout } from '../core/layout.js';
 import { RayOutcome } from '../core/raytracer.js';
 import { GameOutcome, GameSession } from '../core/session.js';
-import { best, bestFor, topPlays } from '../library.js';
+import { GameOrigin, best, bestFor, topPlays } from '../library.js';
 import { createBoard } from '../board-view.js';
 import {
     ATOM_COUNTS, TIME_OPTIONS, atomsText, button, confirm, copyText, dateTime, duration, field, fill, h, icon, leaderList, leaderRow,
@@ -70,6 +70,7 @@ export function gamePage(app, layout, game, timeLimitMs) {
         }, 'block', { class: 'mt8' }));
 
     const resultCard = h('section.card.mt16', { hidden: true });
+    const rewardBanner = h('section.card.compact.mt16.reward-banner', { hidden: true, role: 'status' });
     const topCard = h('section.card.compact.mt16', { hidden: true });
 
     // Sound and music toggles (top right, like the app).
@@ -95,7 +96,7 @@ export function gamePage(app, layout, game, timeLimitMs) {
         h('p.muted.m2', subtitle),
         h('p.muted.m2', icon('person'), ' ', h('span.strong.text', player)),
         previousBest ? h('p.muted.m2', previousBest) : null,
-        stats, playing, resultCard, topCard);
+        stats, playing, resultCard, rewardBanner, topCard);
 
     const el = h('div.play-page', board.el, side);
 
@@ -241,8 +242,9 @@ export function gamePage(app, layout, game, timeLimitMs) {
                     title.textContent = game.name;
                     savedAs.textContent = `Saved in your library as "${game.name}"`;
                 }, 'link back-link')),
-            button('Play this game again', () => app.play(layout, game, timeLimitMs), 'accent block', { class: 'mt12' }),
-            h('div.card.compact.mt12.inner',
+            nextBlock(),
+            button('Play this game again', () => app.play(layout, game, timeLimitMs), 'block', { class: 'mt8' }),
+            game.origin !== GameOrigin.Random ? null : h('div.card.compact.mt12.inner',
                 h('div.strong.mb8', 'New random game'),
                 h('div.grid2',
                     field('Atoms', select(ATOM_COUNTS.map((n) => ({ label: String(n), value: n })), newAtoms, (v) => (newAtoms = v), { 'aria-label': 'Atoms for new game' })),
@@ -257,6 +259,22 @@ export function gamePage(app, layout, game, timeLimitMs) {
         resultCard.hidden = false;
         updateClock();
         buildLeaderboard();
+    }
+
+    /** "Play next game": the next library game this player has not played (or not solved). Like GameViewModel.FindNextGame. */
+    function nextBlock() {
+        const next = library.nextToPlay(game, player);
+        if (next) {
+            return h('div.mt12',
+                button('Play next game ›', () => app.play(Layout.parse(next.code), next, timeLimitMs), 'accent big block'),
+                h('p.muted.small.mt4.ellipsis', `Next up: ${next.name}`));
+        }
+        const text = library.playableGames().some((g) => g !== game)
+            ? 'You have solved every game in your library.'
+            : 'There are no other games in your library yet.';
+        return h('div.mt12',
+            h('p.strong.m0', text),
+            h('a.btn.link.back-link', { href: app.url('/editor'), 'data-link': '' }, 'Create a game ›'));
     }
 
     // ----- Top 10 of this game -----
@@ -310,6 +328,14 @@ export function gamePage(app, layout, game, timeLimitMs) {
         },
         onLeft() {
             clearInterval(timer);
+        },
+        /** Badges unlocked by this play (or shown now for another reason). */
+        onUnlocked(badges) {
+            fill(rewardBanner,
+                h('div.strong.mb8', badges.length === 1 ? '🏅 Reward unlocked' : `🏅 ${badges.length} rewards unlocked`),
+                badges.map((b) => h('p.m0', h('span.strong', b.title), h('span.muted', ` · ${b.description}`))),
+                h('a.btn.link.small.back-link', { href: app.url('/rewards'), 'data-link': '' }, 'See all rewards ›'));
+            rewardBanner.hidden = false;
         },
         /** The tab is closing: a started game is recorded as given up. */
         onUnload() {

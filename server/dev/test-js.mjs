@@ -154,6 +154,64 @@ test('library: merging an online download keeps own plays once', () => {
     check(game.onServer, 'on server');
 });
 
+// Same cases as GameLibraryTests.Next_game_... and Random_game_... in the C# tests.
+function playableSetup() {
+    const lib = new Library(null);
+    lib.load();
+    const layout = (i) => Layout.parse(fixtures.layouts[10 + i].code);
+    const d = lib.import(layout(3), 'd');
+    const a = lib.addCreated('a', layout(0));
+    const c = lib.import(layout(2), 'c');
+    const b = lib.addCreated('b', layout(1));
+    const random = lib.getOrAddRandom(layout(4));
+    [a, b, c, d].forEach((g, i) => { g.createdAt = `2026-01-0${i + 1}T00:00:00Z`; });
+    random.createdAt = '2026-01-01T00:00:00Z';
+    c.origin = 'Online';
+    return { lib, a, b, c, d, random };
+}
+const playBy = (player, solved) => ({ playedAt: '2026-01-05T10:00:00Z', player, outcome: solved ? 'Solved' : 'GaveUp', score: 9, durationMs: 60000, timeLimitMs: null, raysFired: 4 });
+
+test('library: playable games leave out random games and are oldest first', () => {
+    const { lib, a, b, c, d } = playableSetup();
+    same(['a', 'b', 'c', 'd'], lib.playableGames().map((g) => g.name));
+    check(lib.playableGames()[0] === a && lib.playableGames()[3] === d && b && c, 'same objects');
+});
+
+test('library: next game is the next one not played, then the next one not solved', () => {
+    const { lib, a, b, c, d, random } = playableSetup();
+    check(lib.nextToPlay(null, 'Ada') === a, 'from nothing');
+    check(lib.nextToPlay(random, 'Ada') === a, 'after a random game');
+    check(lib.nextToPlay(b, 'Ada') === c, 'after b');
+    check(lib.nextToPlay(d, 'Ada') === a, 'goes round');
+    lib.recordPlay(c, playBy('Ada', true));
+    lib.recordPlay(d, playBy('Bob', true));
+    check(lib.nextToPlay(b, 'ada') === d, 'skips played, ignores other players');
+    lib.recordPlay(a, playBy('Ada', false));
+    lib.recordPlay(b, playBy('Ada', false));
+    lib.recordPlay(d, playBy('Ada', true));
+    check(lib.nextToPlay(d, 'Ada') === a, 'not solved after d');
+    check(lib.nextToPlay(a, 'Ada') === b, 'not solved after a');
+    check(lib.nextToPlay(b, 'Ada') === a, 'not solved after b');
+    lib.recordPlay(a, playBy('Ada', true));
+    same(null, lib.nextToPlay(b, 'Ada'), 'only the current game is left');
+    check(lib.nextToPlay(null, 'Ada') === b, 'b from nothing');
+});
+
+test('library: random game is one not played, then one not solved', () => {
+    const { lib, a, b, c, d } = playableSetup();
+    lib.recordPlay(a, playBy('Ada', true));
+    lib.recordPlay(b, playBy('Ada', false));
+    for (let i = 0; i < 20; i++) {
+        const g = lib.randomToPlay('Ada');
+        check(g === c || g === d, 'c or d');
+    }
+    check(lib.randomToPlay('Ada', Math.random, c) === d, 'except c');
+    lib.recordPlay(c, playBy('Ada', true));
+    lib.recordPlay(d, playBy('Ada', true));
+    check(lib.randomToPlay('Ada') === b, 'only b is not solved');
+    same(null, lib.randomToPlay('Ada', Math.random, b));
+});
+
 test('guide: every ray step shows the outcome it explains', () => {
     const { GUIDE_STEPS, GuideStepKind } = guide;
     for (const step of GUIDE_STEPS.filter((s) => s.kind === GuideStepKind.Ray)) {

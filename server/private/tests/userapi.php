@@ -108,6 +108,57 @@ function runUserApiTests(string $base, Db $db, array $fixtures): void
         same('app', $db->value('SELECT source FROM scores WHERE client_id = ?', [$score['scoreId']]));
     });
 
+    test('rewards: a signed-in player earns badges, sees them once, and others can look', function () use ($app, &$token, $bearer, $carolPlayer, $db) {
+        [$status, $mine] = $app->call('GET', '/achievements', null, $bearer($token));
+        same(200, $status, json_encode($mine));
+        $byId = array_column($mine['items'], null, 'id');
+        check($byId['game-maker']['unlocked'], 'game-maker for the uploaded game');
+        check($byId['first-solve']['unlocked'], 'first-solve for the solved score');
+        check(!$byId['learner']['unlocked'], 'not the guide yet');
+        same(1, $byId['architect-1']['progress'], 'progress towards 5 games');
+        same(5, $byId['architect-1']['goal']);
+        $unseen = array_column($mine['unseen'], 'id');
+        check(in_array('game-maker', $unseen, true) && in_array('first-solve', $unseen, true), 'both are new: ' . json_encode($unseen));
+        same(count($byId), $mine['total']);
+
+        [$status, $seen] = $app->call('POST', '/achievements/seen', ['ids' => ['game-maker']], $bearer($token));
+        same(200, $status, json_encode($seen));
+        check(!in_array('game-maker', array_column($seen['unseen'], 'id'), true), 'game-maker seen');
+        same(422, $app->call('POST', '/achievements/seen', ['ids' => ['no-such-badge']], $bearer($token))[0]);
+        same(200, $app->call('POST', '/achievements/seen', [], $bearer($token))[0]);
+        same([], $app->call('GET', '/achievements', null, $bearer($token))[1]['unseen'], 'all seen');
+
+        [$status, $guide] = $app->call('POST', '/achievements/guide', [], $bearer($token));
+        same(200, $status);
+        same(['learner'], array_column($guide['unlocked'], 'id'));
+        same(['learner'], array_column($app->call('POST', '/achievements/guide', [], $bearer($token))[1]['unlocked'], 'id'), 'still unseen, not twice');
+
+        [$status, $public] = $app->call('GET', "/players/$carolPlayer/achievements", null, ['unsigned' => true]);
+        same(200, $status);
+        same(true, $public['eligible']);
+        same((int)$db->value('SELECT COUNT(*) FROM player_achievements WHERE player_id = ?', [$carolPlayer]), $public['unlocked']);
+        check(!array_key_exists('seen', $public['items'][0]), 'seen flags are private');
+        same(404, $app->call('GET', '/players/' . TestApp::guid() . '/achievements', null, ['unsigned' => true])[0]);
+        same(401, $app->call('GET', '/achievements')[0], 'only signed in');
+        [$status, $catalog] = $app->call('GET', '/achievements/catalog', null, ['unsigned' => true]);
+        same(200, $status);
+        same(false, $catalog['eligible']);
+        same($public['total'], count($catalog['items']));
+        same([], array_filter($catalog['items'], fn($i) => $i['unlocked']), 'nothing unlocked for guests');
+
+        $carol = array_values(array_filter($app->call('GET', '/leaderboard/players')[1]['items'], fn($r) => $r['playerId'] === $carolPlayer))[0];
+        same($public['unlocked'], $carol['rewards'], 'rewards in the players ranking');
+    });
+
+    test('web: the signed-in browser reads its badges without a CSRF header (a GET)', function () use ($base, $password) {
+        $web = new WebPlayer($base);
+        $web->browser->post('/login', ['login' => 'carol', 'password' => $password]);
+        [$status, $mine] = $web->call('GET', '/achievements', null, false);
+        same(200, $status, json_encode($mine));
+        same(true, $mine['eligible']);
+        same(401, (new WebPlayer($base))->call('GET', '/achievements', null, false)[0], 'guests');
+    });
+
     test('a device token only works with the app that signed in', function () use ($app2, $play, $scoreOf, &$token, $bearer) {
         [$status, $body] = $app2->call('POST', "/games/{$play['code']}/scores", $scoreOf($play), $bearer($token));
         same(401, $status);

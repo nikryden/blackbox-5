@@ -129,6 +129,28 @@ public sealed class ApiClient : IDisposable
     public Task<StandingsInfo> GetStandingsAsync(int limit = 50, CancellationToken ct = default) =>
         SendAsync<object, StandingsInfo>(HttpMethod.Get, $"leaderboard/players?limit={limit}", null, null, OnlineJson.Default.StandingsInfo, ct);
 
+    /// <summary>The newest games, each with its leader (best by points, or null when nobody has solved it).</summary>
+    public Task<LatestLeadersInfo> GetLatestLeadersAsync(int limit = 5, CancellationToken ct = default) =>
+        SendAsync<object, LatestLeadersInfo>(HttpMethod.Get, $"leaderboard/latest?limit={limit}", null, null, OnlineJson.Default.LatestLeadersInfo, ct);
+
+    // ----- rewards (badges); only signed-in users earn them, so these need a client WithToken -----
+
+    /// <summary>The signed-in user's badges, with the ones not shown yet in <see cref="AchievementsInfo.Unseen"/>.</summary>
+    public Task<AchievementsInfo> GetMyAchievementsAsync(CancellationToken ct = default) =>
+        SendAsync<object, AchievementsInfo>(HttpMethod.Get, "achievements", null, null, OnlineJson.Default.AchievementsInfo, ct);
+
+    /// <summary>Every badge with nothing unlocked (for players who are not signed in).</summary>
+    public Task<AchievementsInfo> GetAchievementCatalogAsync(CancellationToken ct = default) =>
+        SendAsync<object, AchievementsInfo>(HttpMethod.Get, "achievements/catalog", null, null, OnlineJson.Default.AchievementsInfo, ct);
+
+    /// <summary>The "Unlocked" message for these badges was shown.</summary>
+    public Task<UnlockedInfo> MarkAchievementsSeenAsync(IEnumerable<string> ids, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Post, "achievements/seen", new BadgeIdsRequest(ids.ToList()), OnlineJson.Default.BadgeIdsRequest, OnlineJson.Default.UnlockedInfo, ct);
+
+    /// <summary>The player finished the how-to-play guide (the "Learner" badge).</summary>
+    public Task<UnlockedInfo> GuideDoneAsync(CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Post, "achievements/guide", new BadgeIdsRequest([]), OnlineJson.Default.BadgeIdsRequest, OnlineJson.Default.UnlockedInfo, ct);
+
     /// <summary>Downloads every game with all its plays (all pages).</summary>
     public async Task<List<SyncGame>> DownloadAllAsync(CancellationToken ct = default)
     {
@@ -356,9 +378,10 @@ public sealed record RenameGameRequest(Guid PlayerId, string Name);
 
 public sealed record CreatorInfo(Guid PlayerId, string Name);
 
+/// <param name="Unlocked">After an upload by a signed-in user: their badges not shown yet.</param>
 public sealed record GameInfo(
     string Code, string DisplayCode, string Name, string Type, int Atoms, CreatorInfo? CreatedBy,
-    DateTimeOffset CreatedAt, int Plays, int Solved, int? BestScore, int? BestTimeMs);
+    DateTimeOffset CreatedAt, int Plays, int Solved, int? BestScore, int? BestTimeMs, List<AchievementInfo>? Unlocked = null);
 
 public sealed record GamePage(List<GameInfo> Items, int Page, int PageSize, int Total);
 
@@ -368,9 +391,11 @@ public sealed record ScoreRequest(
     int GameTimeMs, int? TimeLimitSeconds, DateTimeOffset PlayedAt, int? Score,
     IReadOnlyList<IReadOnlyList<string>>? Checks = null);
 
+/// <param name="Unlocked">After a score by a signed-in user: their badges not shown yet.</param>
 public sealed record ScoreInfo(
     long Id, Guid ScoreId, int? Rank, string GameCode, Guid PlayerId, string? PlayerName, string Outcome, int Score,
-    int GameTimeMs, int? TimeLimitSeconds, int RaysFired, DateTimeOffset AddedAt, DateTimeOffset? PlayedAt = null);
+    int GameTimeMs, int? TimeLimitSeconds, int RaysFired, DateTimeOffset AddedAt, DateTimeOffset? PlayedAt = null,
+    List<AchievementInfo>? Unlocked = null);
 
 /// <summary>A game with all its plays (from <c>GET /sync</c>).</summary>
 public sealed record SyncGame(
@@ -380,9 +405,27 @@ public sealed record SyncPage(List<SyncGame> Items, int Page, int PageSize, int 
 
 public sealed record LeaderboardInfo(GameInfo Game, string Order, List<ScoreInfo> Items);
 
-public sealed record StandingInfo(int Rank, Guid PlayerId, string PlayerName, int FirstPlaces, int GamesSolved, int Plays);
+public sealed record StandingInfo(int Rank, Guid PlayerId, string PlayerName, int FirstPlaces, int GamesSolved, int Plays, int? Rewards = null);
 
 public sealed record StandingsInfo(List<StandingInfo> Items);
+
+public sealed record LatestLeaderInfo(
+    string Code, string DisplayCode, string Name, string Type, int Atoms, CreatorInfo? CreatedBy,
+    DateTimeOffset CreatedAt, int Plays, int Solved, ScoreInfo? Leader);
+
+public sealed record LatestLeadersInfo(List<LatestLeaderInfo> Items);
+
+/// <summary>A reward badge. The server decides who has it (server/private/src/Game/Achievements.php) and sends the texts.</summary>
+public sealed record AchievementInfo(
+    string Id, string Group, string Title, string Description,
+    bool Unlocked = false, DateTimeOffset? UnlockedAt = null, int? Progress = null, int? Goal = null, bool? Seen = null);
+
+/// <param name="Eligible">False for players without an account: they can't earn badges.</param>
+public sealed record AchievementsInfo(bool Eligible, int Unlocked, int Total, List<AchievementInfo> Items, List<AchievementInfo>? Unseen = null);
+
+public sealed record BadgeIdsRequest(List<string> Ids);
+
+public sealed record UnlockedInfo(List<AchievementInfo>? Unlocked = null, List<AchievementInfo>? Unseen = null);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(ServiceInfo))]
@@ -398,6 +441,10 @@ public sealed record StandingsInfo(List<StandingInfo> Items);
 [JsonSerializable(typeof(ScoreInfo))]
 [JsonSerializable(typeof(LeaderboardInfo))]
 [JsonSerializable(typeof(StandingsInfo))]
+[JsonSerializable(typeof(LatestLeadersInfo))]
+[JsonSerializable(typeof(AchievementsInfo))]
+[JsonSerializable(typeof(BadgeIdsRequest))]
+[JsonSerializable(typeof(UnlockedInfo))]
 [JsonSerializable(typeof(SyncPage))]
 [JsonSerializable(typeof(Problem))]
 [JsonSerializable(typeof(LoginRequest))]

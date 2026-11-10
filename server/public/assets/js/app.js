@@ -1,6 +1,7 @@
 // The BlackBox web game: start-up, the account strip, page navigation (like MainViewModel) and shared services.
 import { Api } from './api.js';
 import { SoundService } from './audio/sounds.js';
+import { SoundEffect } from './audio/catalog.js';
 import { Layout } from './core/layout.js';
 import { Library } from './library.js';
 import { OnlineService } from './online.js';
@@ -11,6 +12,7 @@ import { guidePage } from './views/guide.js';
 import { homePage } from './views/home.js';
 import { leaderboardsPage } from './views/leaderboards.js';
 import { libraryPage } from './views/library.js';
+import { rewardsPage } from './views/rewards.js';
 import { settingsPage } from './views/settings.js';
 
 const boot = JSON.parse(document.getElementById('bb-boot').textContent);
@@ -68,6 +70,7 @@ const routes = [
     [/^\/leaderboards$/, () => leaderboardsPage(app, new URLSearchParams(location.search).get('online') !== '0')],
     [/^\/settings$/, () => settingsPage(app)],
     [/^\/guide$/, () => guidePage(app)],
+    [/^\/rewards$/, () => rewardsPage(app)],
 ];
 
 function timeFromSettings() {
@@ -111,6 +114,16 @@ function render(pathname) {
     document.title = page.title ? `${page.title} · BlackBox` : 'BlackBox';
     page.onShown?.();
 }
+
+// New reward badges: a sound and a toast, and the page may show them too (the game's result card does).
+online.addEventListener('unlocked', (e) => {
+    const badges = e.detail;
+    sounds.play(SoundEffect.Achievement);
+    toast(badges.length === 1
+        ? `🏅 Reward unlocked: ${badges[0].title}. ${badges[0].description}`
+        : `🏅 ${badges.length} rewards unlocked: ${badges.map((b) => b.title).join(', ')}`);
+    current?.onUnlocked?.(badges);
+});
 
 // Links inside the app navigate without reloading.
 document.addEventListener('click', (e) => {

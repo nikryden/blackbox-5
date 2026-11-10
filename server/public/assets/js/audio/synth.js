@@ -3,7 +3,7 @@ export const SAMPLE_RATE = 44100;
 
 export const BuiltInSound = Object.freeze({
     ArrowImpact: 'ArrowImpact', Explosion: 'Explosion', PingPong: 'PingPong', Laser: 'Laser', BlipUp: 'BlipUp',
-    BlipDown: 'BlipDown', Tick: 'Tick', Chime: 'Chime', WahWah: 'WahWah', Buzzer: 'Buzzer',
+    BlipDown: 'BlipDown', Tick: 'Tick', Chime: 'Chime', WahWah: 'WahWah', Buzzer: 'Buzzer', Sparkle: 'Sparkle',
 });
 
 /** True for the sounds made here (the arrow impact is a recorded file). */
@@ -15,7 +15,7 @@ export function render(sound) {
         Explosion, PingPong, Laser,
         BlipUp: () => blip(660, 990, 0.07),
         BlipDown: () => blip(520, 330, 0.07),
-        Tick: click, Chime: fanfare, WahWah: wahWah, Buzzer: buzzer,
+        Tick: click, Chime: fanfare, WahWah: wahWah, Buzzer: buzzer, Sparkle: sparkle,
     }[sound]?.();
     if (!samples) throw new RangeError(`${sound} is not synthesized.`);
     fadeEdges(samples);
@@ -122,6 +122,14 @@ function fanfare() {
     const buffer = fresh(1.3);
     const notes = [523.25, 659.25, 783.99, 1046.5];
     notes.forEach((hz, n) => addBell(buffer, n * 0.11, hz, n === notes.length - 1 ? 0.45 : 0.2, n === notes.length - 1 ? 1.0 : 0.8));
+    return buffer;
+}
+
+/** A quick, high bell arpeggio G-C-E-G for a reward (higher and shorter than the victory chime). */
+function sparkle() {
+    const buffer = fresh(1.0);
+    const notes = [1567.98, 2093.0, 2637.02, 3135.96];
+    notes.forEach((hz, n) => addBell(buffer, n * 0.07, hz, n === notes.length - 1 ? 0.35 : 0.15, n === notes.length - 1 ? 1.0 : 0.7));
     return buffer;
 }
 

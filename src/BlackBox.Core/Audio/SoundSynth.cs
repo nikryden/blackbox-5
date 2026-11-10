@@ -30,6 +30,7 @@ public static class SoundSynth
             BuiltInSound.Chime => Fanfare(),
             BuiltInSound.WahWah => WahWah(),
             BuiltInSound.Buzzer => Buzzer(),
+            BuiltInSound.Sparkle => Sparkle(),
             _ => throw new ArgumentOutOfRangeException(nameof(sound), sound, "This sound is not synthesized."),
         };
         FadeEdges(samples);
@@ -154,6 +155,19 @@ public static class SoundSynth
             double start = n * 0.11;
             double decay = n == notes.Length - 1 ? 0.45 : 0.2;
             AddBell(buffer, start, notes[n], decay, n == notes.Length - 1 ? 1.0 : 0.8);
+        }
+        return buffer;
+    }
+
+    /// <summary>A quick, high bell arpeggio G-C-E-G for a reward (higher and shorter than the victory chime).</summary>
+    private static float[] Sparkle()
+    {
+        var buffer = New(1.0);
+        double[] notes = [1567.98, 2093.0, 2637.02, 3135.96];
+        for (int n = 0; n < notes.Length; n++)
+        {
+            bool last = n == notes.Length - 1;
+            AddBell(buffer, n * 0.07, notes[n], last ? 0.35 : 0.15, last ? 1.0 : 0.7);
         }
         return buffer;
     }

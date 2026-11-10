@@ -329,6 +329,7 @@ public sealed partial class GameViewModel : PageViewModel
 
         _latest = play;
         BuildLeaderboard();
+        FindNextGame();
 
         static bool Beats(GameResult r, PlayRecord? before) => r.IsSolved && (before is null || r.Score < before.Score
             || (r.Score == before.Score && r.Duration < before.Duration));
@@ -403,6 +404,63 @@ public sealed partial class GameViewModel : PageViewModel
 
     [RelayCommand]
     private void PlayAgain() => _main.Play(_session.Layout, _game, _session.TimeLimit);
+
+    // ----- next game from the library -----
+
+    private SavedGame? _next;
+
+    /// <summary>Name of the game "Play next game" starts, or null when there is none.</summary>
+    [ObservableProperty]
+    public partial string? NextGameName { get; private set; }
+
+    /// <summary>Shown instead of "Play next game" when there is nothing left to play.</summary>
+    [ObservableProperty]
+    public partial string? NoNextGameText { get; private set; }
+
+    /// <summary>After the play is recorded: the next library game this player has not played (or not solved).</summary>
+    private void FindNextGame()
+    {
+        _next = _main.Library.NextToPlay(_game, Player);
+        NextGameName = _next?.Name;
+        NoNextGameText = _next is not null ? null
+            : _main.Library.PlayableGames.Any(g => g != _game) ? "You have solved every game in your library."
+            : "There are no other games in your library yet.";
+    }
+
+    [RelayCommand]
+    private void PlayNext()
+    {
+        if (_next is not null)
+        {
+            _main.Play(_next.Layout, _next, _session.TimeLimit);
+        }
+    }
+
+    [RelayCommand]
+    private void CreateGame() => _main.ShowEditor();
+
+    // ----- reward badges this play unlocked -----
+
+    /// <summary>"Reward unlocked" banner title, or null when there is nothing to show.</summary>
+    [ObservableProperty]
+    public partial string? RewardTitle { get; private set; }
+
+    /// <summary>One line per badge: title · rule.</summary>
+    [ObservableProperty]
+    public partial string? RewardText { get; private set; }
+
+    public override void OnBadgesUnlocked(Services.BadgesUnlockedEventArgs e)
+    {
+        if (!string.Equals(e.Player, Player, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+        RewardTitle = e.Badges.Count == 1 ? "🏅 Reward unlocked" : $"🏅 {e.Badges.Count} rewards unlocked";
+        RewardText = string.Join(Environment.NewLine, e.Badges.Select(b => $"{b.Title} · {b.Description}"));
+    }
+
+    [RelayCommand]
+    private void OpenRewards() => _main.ShowRewards();
 
     // ----- next random game -----
 

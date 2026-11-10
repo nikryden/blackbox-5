@@ -1,5 +1,6 @@
 using BlackBox.Core;
 using BlackBox.Core.Library;
+using BlackBox.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace BlackBox.ViewModels;
@@ -12,6 +13,11 @@ public abstract class PageViewModel : ObservableObject
 
     /// <summary>Called after the page has been replaced.</summary>
     public virtual void OnLeft()
+    {
+    }
+
+    /// <summary>A signed-in player unlocked reward badges (a toast is shown already; the game page also shows them).</summary>
+    public virtual void OnBadgesUnlocked(BadgesUnlockedEventArgs e)
     {
     }
 }

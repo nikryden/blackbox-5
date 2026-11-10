@@ -152,7 +152,7 @@ export function leaderboardsPage(app, startOnline) {
                 };
             }));
             const list = (await standingsTask).items.map((s) => ({
-                rank: s.rank, player: s.playerName, firstPlaces: s.firstPlaces, gamesSolved: s.gamesSolved, plays: s.plays,
+                rank: s.rank, player: s.playerName, firstPlaces: s.firstPlaces, gamesSolved: s.gamesSolved, plays: s.plays, rewards: s.rewards,
                 isCurrentPlayer: myId !== null && s.playerId === myId,
             }));
             if (version !== loadVersion) return; // a newer search started meanwhile
@@ -206,14 +206,19 @@ export function leaderboardsPage(app, startOnline) {
             fill(standingsBody, h('p.muted', 'Nobody has solved a game yet.'));
             return;
         }
+        // Online, the ranking also shows reward badges (only signed-in players earn them).
+        const rewards = standings.some((s) => s.rewards !== undefined);
+        const cls = rewards ? 'div.standing.with-rewards' : 'div.standing';
         fill(standingsBody,
-            h('div.standing.head', h('span'), h('span'),
+            h(`${cls}.head`, h('span'), h('span'),
                 h('span.field-label.num', { title: 'Games where this player is first' }, 'Leads'),
                 h('span.field-label.num', { title: 'Different games solved' }, 'Solved'),
-                h('span.field-label.num', 'Plays')),
-            standings.map((s) => h('div.standing', { class: [`rank-${s.rank}`, s.isCurrentPlayer && 'me'].filter(Boolean).join(' ') },
+                h('span.field-label.num', 'Plays'),
+                rewards ? h('span.field-label.num', { title: 'Reward badges' }, '🏅') : null),
+            standings.map((s) => h(cls, { class: [`rank-${s.rank}`, s.isCurrentPlayer && 'me'].filter(Boolean).join(' ') },
                 h('span.badge', String(s.rank)), h('span.name', s.player), h('span.num.strong', String(s.firstPlaces)),
-                h('span.num', String(s.gamesSolved)), h('span.num.muted', String(s.plays)))));
+                h('span.num', String(s.gamesSolved)), h('span.num.muted', String(s.plays)),
+                rewards ? h('span.num', String(s.rewards ?? 0)) : null)));
     }
 
     if (showOnline) loadOnline();

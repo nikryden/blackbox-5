@@ -15,6 +15,9 @@ public sealed class AppSettings
 
     public int RandomAtomCount { get; set; } = 4;
 
+    /// <summary>Whether "New random game" on the home page is open; null until the player opens or closes it.</summary>
+    public bool? HomeRandomOpen { get; set; }
+
     /// <summary>Selected time limit in minutes; 0 means untimed.</summary>
     public int TimeLimitMinutes { get; set; }
 
@@ -276,6 +279,43 @@ public sealed class GameLibrary
     {
         if (!_games.Contains(game)) throw new InvalidOperationException("Game is not in this library.");
         game.Plays.Add(play);
+    }
+
+    /// <summary>
+    /// The games "Play next game" and "Play a random game" choose from: every game except random ones,
+    /// oldest first. Same order as <c>playableGames</c> in the web game's library.js.
+    /// </summary>
+    public IReadOnlyList<SavedGame> PlayableGames => _games
+        .Where(g => g.Origin != GameOrigin.Random)
+        .OrderBy(g => g.CreatedAt)
+        .ThenBy(g => g.Name, StringComparer.Ordinal)
+        .ToList();
+
+    /// <summary>
+    /// The game to play after <paramref name="current"/>: the next one (going round) this player has not played,
+    /// else the next one they have not solved. Never <paramref name="current"/> itself; null when there is none.
+    /// </summary>
+    public SavedGame? NextToPlay(SavedGame? current, string player)
+    {
+        var games = PlayableGames.ToList();
+        int start = games.IndexOf(current!) + 1; // 0 when current is null or a random game
+        var round = games.Skip(start).Concat(games.Take(start)).Where(g => g != current).ToList();
+        return round.FirstOrDefault(g => !g.HasPlayed(player)) ?? round.FirstOrDefault(g => !g.HasSolved(player));
+    }
+
+    /// <summary>
+    /// A random game this player has not played, else one they have not solved; never <paramref name="except"/>.
+    /// Null when there is none.
+    /// </summary>
+    public SavedGame? RandomToPlay(string player, Random random, SavedGame? except = null)
+    {
+        var games = PlayableGames.Where(g => g != except).ToList();
+        var pool = games.Where(g => !g.HasPlayed(player)).ToList();
+        if (pool.Count == 0)
+        {
+            pool = games.Where(g => !g.HasSolved(player)).ToList();
+        }
+        return pool.Count == 0 ? null : pool[random.Next(pool.Count)];
     }
 
     /// <summary>

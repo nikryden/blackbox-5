@@ -201,7 +201,7 @@ public sealed partial class LeaderboardsViewModel : PageViewModel
                     rows, () => PlayOnlineGame(game));
             }));
             var standings = (await standingsTask).Items
-                .Select(s => new StandingRow(s.Rank, new PlayerStanding(s.PlayerName, s.FirstPlaces, s.GamesSolved, s.Plays), s.PlayerId == me))
+                .Select(s => new StandingRow(s.Rank, new PlayerStanding(s.PlayerName, s.FirstPlaces, s.GamesSolved, s.Plays), s.PlayerId == me, s.Rewards))
                 .ToList();
             if (version != _loadVersion)
             {
@@ -307,8 +307,11 @@ public sealed partial class LeaderboardsViewModel : PageViewModel
 }
 
 /// <summary>A player's line in the overall ranking.</summary>
-public sealed class StandingRow(int rank, PlayerStanding standing, bool isCurrentPlayer)
+/// <param name="rewards">Reward badges (online only; null for this computer's ranking).</param>
+public sealed class StandingRow(int rank, PlayerStanding standing, bool isCurrentPlayer, int? rewards = null)
 {
+    public string RewardsText => rewards?.ToString() ?? "";
+
     public int Rank => rank;
 
     public string Player => standing.Player;

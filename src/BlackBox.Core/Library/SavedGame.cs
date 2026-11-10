@@ -118,6 +118,13 @@ public sealed class SavedGame
         Plays.Where(p => p.IsSolved && string.Equals(p.Player, player, StringComparison.OrdinalIgnoreCase))
              .OrderBy(p => p.Score).ThenBy(p => p.Duration).FirstOrDefault();
 
+    /// <summary>Whether this player has played the game (solved or not).</summary>
+    public bool HasPlayed(string player) =>
+        Plays.Any(p => string.Equals(p.Player, player, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Whether this player has solved the game.</summary>
+    public bool HasSolved(string player) => BestFor(player) is not null;
+
     /// <summary>The best solved plays of this game (several can be by the same player), best first.</summary>
     public IReadOnlyList<PlayRecord> TopPlays(LeaderboardOrder order = LeaderboardOrder.Points, int count = 10)
     {

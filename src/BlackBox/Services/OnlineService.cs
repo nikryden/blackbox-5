@@ -39,6 +39,14 @@ public sealed record SignInResult(SignInOutcome Outcome, string? Message = null,
 /// background. Nothing is sent until the user turns online on, and only plays of signed-in players are shared
 /// (unless the server still works the old way, where the administrator approves each computer).
 /// </summary>
+/// <summary>Reward badges a signed-in player has just unlocked (see <see cref="OnlineService.BadgesUnlocked"/>).</summary>
+public sealed class BadgesUnlockedEventArgs(string player, IReadOnlyList<AchievementInfo> badges) : EventArgs
+{
+    public string Player { get; } = player;
+
+    public IReadOnlyList<AchievementInfo> Badges { get; } = badges;
+}
+
 public sealed class OnlineService : IDisposable
 {
     private static readonly TimeSpan RetryInterval = TimeSpan.FromMinutes(2);
@@ -49,6 +57,7 @@ public sealed class OnlineService : IDisposable
     private readonly OnlineOutbox _outbox;
     private readonly DispatcherTimer _retry;
     private readonly Dictionary<Guid, ApiClient> _userClients = new();
+    private readonly HashSet<(Guid User, string Badge)> _shownBadges = new();
     private ApiClient? _api;
     private ECDsa? _key;
 
@@ -74,6 +83,9 @@ public sealed class OnlineService : IDisposable
 
     /// <summary>Raised (on the UI thread) when the state, the queue or the last message changes.</summary>
     public event EventHandler? Changed;
+
+    /// <summary>Raised (on the UI thread) once per badge when a signed-in player unlocked reward badges.</summary>
+    public event EventHandler<BadgesUnlockedEventArgs>? BadgesUnlocked;
 
     private OnlineSettings Settings => _library.Settings.Online;
 
@@ -499,6 +511,10 @@ public sealed class OnlineService : IDisposable
             {
                 Notice?.Invoke(this, problem);
             }
+            foreach (var group in (result.Unlocked ?? []).GroupBy(u => u.UserId))
+            {
+                Announce(group.Key, group.Select(u => u.Badge));
+            }
             LastError = result.Error;
             if (result.Error is null)
             {
@@ -515,6 +531,24 @@ public sealed class OnlineService : IDisposable
 
     /// <summary>Raised (on the UI thread) after games and plays were downloaded into the library.</summary>
     public event EventHandler? LibraryUpdated;
+
+    private DateTimeOffset? _lastAutoSync;
+
+    /// <summary>
+    /// Syncs when the library is opened, unless one was started less than a minute ago,
+    /// so going back and forth between pages doesn't ask the server every time.
+    /// </summary>
+    public Task SyncIfDueAsync()
+    {
+        var now = DateTimeOffset.Now;
+        var last = new[] { _lastAutoSync, LastSync }.Max();
+        if (!Settings.Enabled || IsSyncing || (last is { } t && now - t < TimeSpan.FromMinutes(1)))
+        {
+            return Task.CompletedTask;
+        }
+        _lastAutoSync = now;
+        return SyncAllAsync();
+    }
 
     /// <summary>
     /// Sends what is waiting, then downloads every online game with all its plays into the library,
@@ -604,6 +638,83 @@ public sealed class OnlineService : IDisposable
         }
         Save();
         RaiseChanged();
+    }
+
+    // ----- rewards (badges): only signed-in players earn them; the server decides -----
+
+    /// <summary>The player's badges (null when not signed in or offline). Badges not shown yet are announced.</summary>
+    public async Task<AchievementsInfo?> GetRewardsAsync(string player)
+    {
+        if (!Settings.Enabled || AccountFor(player) is not { } account || ClientFor(account.UserId) is not { } client)
+        {
+            return null;
+        }
+        try
+        {
+            var info = await client.GetMyAchievementsAsync();
+            Announce(account.UserId, info.Unseen ?? []);
+            return info;
+        }
+        catch (Exception e) when (e is ApiException or HttpRequestException or TaskCanceledException or IOException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Every badge with nothing unlocked, for players who are not signed in (null when offline).</summary>
+    public async Task<AchievementsInfo?> GetRewardCatalogAsync()
+    {
+        if (Api is not { } api)
+        {
+            return null;
+        }
+        try
+        {
+            return await api.GetAchievementCatalogAsync();
+        }
+        catch (Exception e) when (e is ApiException or HttpRequestException or TaskCanceledException or IOException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>The player finished the how-to-play guide: the "Learner" badge, when signed in.</summary>
+    public async void GuideFinished(string player)
+    {
+        if (!Settings.Enabled || AccountFor(player) is not { } account || ClientFor(account.UserId) is not { } client)
+        {
+            return;
+        }
+        try
+        {
+            Announce(account.UserId, (await client.GuideDoneAsync()).Unlocked ?? []);
+        }
+        catch (Exception e) when (e is ApiException or HttpRequestException or TaskCanceledException or IOException)
+        {
+            // Offline: it is earned the next time.
+        }
+    }
+
+    /// <summary>Raises <see cref="BadgesUnlocked"/> for badges not shown yet in this session and tells the server they were shown.</summary>
+    private async void Announce(Guid userId, IEnumerable<AchievementInfo> badges)
+    {
+        var fresh = badges.Where(b => _shownBadges.Add((userId, b.Id))).ToList();
+        if (fresh.Count == 0 || _library.PlayerFor(userId) is not { } player)
+        {
+            return;
+        }
+        BadgesUnlocked?.Invoke(this, new BadgesUnlockedEventArgs(player, fresh));
+        try
+        {
+            if (ClientFor(userId) is { } client)
+            {
+                await client.MarkAchievementsSeenAsync(fresh.Select(b => b.Id));
+            }
+        }
+        catch (Exception e) when (e is ApiException or HttpRequestException or TaskCanceledException or IOException)
+        {
+            // Shown again next time; harmless.
+        }
     }
 
     private ApiClient GetClient()

@@ -6,6 +6,7 @@ namespace BlackBox\Server\Api;
 use BlackBox\Server\Account\Users;
 use BlackBox\Server\Account\WebAuth;
 use BlackBox\Server\Db;
+use BlackBox\Server\Game\Achievements;
 use BlackBox\Server\Game\Layout;
 use BlackBox\Server\Game\Scorer;
 use BlackBox\Server\Game\ScoreRejected;
@@ -66,6 +67,12 @@ final class Api
         $r->get("$p/games/{code}/leaderboard", fn(Request $q, array $a) => $this->leaderboard($q, $a['code']));
         $r->delete("$p/scores/{id}", fn(Request $q, array $a) => $this->deleteScore($q, $a['id']));
         $r->get("$p/leaderboard/players", fn(Request $q) => $this->standings($q));
+        $r->get("$p/leaderboard/latest", fn(Request $q) => $this->latestLeaders($q));
+        $r->get("$p/players/{id}/achievements", fn(Request $q, array $a) => $this->playerAchievements($q, $a['id']));
+        $r->get("$p/achievements", fn(Request $q) => $this->myAchievements($q));
+        $r->get("$p/achievements/catalog", fn(Request $q) => $this->achievementCatalog($q));
+        $r->post("$p/achievements/seen", fn(Request $q) => $this->seenAchievements($q));
+        $r->post("$p/achievements/guide", fn(Request $q) => $this->guideDone($q));
         $r->get("$p/sync", fn(Request $q) => $this->sync($q));
 
         $r->post("$p/auth/login", fn(Request $q) => $this->login($q));
@@ -300,6 +307,7 @@ final class Api
         }
 
         $this->limits->enforce('games:' . $caller->bucket(), 120, 3600);
+        $this->awardBefore($caller, $player);
         try {
             $this->db->run(
                 'INSERT INTO games (code, name, type, atoms, created_by, app_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
@@ -312,7 +320,7 @@ final class Api
             // Uploaded by someone else at the same moment.
             return Response::json($this->gameJson($this->findGame($code)));
         }
-        return Response::json($this->gameJson($this->findGame($code)), 201);
+        return Response::json($this->gameJson($this->findGame($code)) + $this->awardAfter($caller, $player), 201);
     }
 
     private function getGame(Request $request, string $code): Response
@@ -412,6 +420,7 @@ final class Api
             throw HttpError::validation(['score' => "The play scores {$result['score']} points, not {$data['score']}."]);
         }
 
+        $this->awardBefore($caller, $player);
         $this->db->run(
             'INSERT INTO scores (game_code, player_id, app_id, source, client_id, outcome, score, game_time_ms, time_limit_s, rays_fired, rays, guesses, played_at, added_at)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
@@ -426,7 +435,11 @@ final class Api
         if ($result['outcome'] === 'Solved') {
             $json['rank'] = $this->rankOf($row);
         }
-        return Response::json($json, 201);
+        // The game's creator may have earned something too (they see it at their next visit).
+        if ($game['created_by'] !== null && $game['created_by'] !== $player['id']) {
+            Achievements::award($this->db, (string)$game['created_by']);
+        }
+        return Response::json($json + $this->awardAfter($caller, $player), 201);
     }
 
     private function leaderboard(Request $request, string $code): Response
@@ -522,6 +535,116 @@ final class Api
         ]);
     }
 
+    /** The newest games, each with its leader (best by points, or null when nobody has solved it): for the front page. */
+    private function latestLeaders(Request $request): Response
+    {
+        $this->reader($request);
+        $limit = $request->queryInt('limit', 5, 1, 20);
+        $rows = $this->db->all(self::GAME_SELECT . ' ORDER BY g.created_at DESC, g.code LIMIT ?', [$limit]);
+        return Response::json(['items' => array_map(
+            fn(array $g) => $this->gameJson($g) + ['leader' => self::topScores($this->db, (string)$g['code'], 'points', 1)[0] ?? null],
+            $rows,
+        )]);
+    }
+
+    // ----- rewards (badges); the rules are in Game/Achievements.php -----
+
+    /** Every badge with this player's state. Public, like the leaderboards. */
+    private function playerAchievements(Request $request, string $id): Response
+    {
+        $this->reader($request);
+        $player = Validate::guid($id) === null ? null : $this->db->one('SELECT id, name, user_id FROM players WHERE id = ?', [strtolower($id)]);
+        if ($player === null) {
+            throw HttpError::notFound('No such player.');
+        }
+        $items = Achievements::listFor($this->db, (string)$player['id'], false);
+        return Response::json([
+            'playerId' => $player['id'], 'playerName' => $player['name'], 'eligible' => $player['user_id'] !== null,
+            'unlocked' => count(array_filter($items, fn($i) => $i['unlocked'])), 'total' => count($items), 'items' => $items,
+        ]);
+    }
+
+    /** Every badge, for guests (nothing unlocked). */
+    private function achievementCatalog(Request $request): Response
+    {
+        $this->reader($request);
+        $items = Achievements::catalog();
+        return Response::json(['eligible' => false, 'unlocked' => 0, 'total' => count($items), 'items' => $items]);
+    }
+
+    /** The signed-in user's badges, with the ones they have not been shown yet. */
+    private function myAchievements(Request $request): Response
+    {
+        // A read: the web game sends no CSRF header with GET, so this checks the sign-in without one.
+        $user = $this->signedInUser($request);
+        if ($user === null) {
+            throw new HttpError(401, 'Unauthorized', 'Sign in to earn rewards.', ['auth' => 'login_required']);
+        }
+        $this->requireReady($user);
+        $this->limits->enforce('api:user:' . $user['id'], 600, 60);
+        $player = $this->db->one('SELECT * FROM players WHERE id = ?', [$user['player_id']])
+            ?? throw new \LogicException('User without a player.');
+        Achievements::award($this->db, (string)$player['id']);
+        $items = Achievements::listFor($this->db, (string)$player['id'], true);
+        return Response::json([
+            'playerId' => $player['id'], 'playerName' => $player['name'], 'eligible' => true,
+            'unlocked' => count(array_filter($items, fn($i) => $i['unlocked'])), 'total' => count($items), 'items' => $items,
+            'unseen' => Achievements::unseen($this->db, (string)$player['id']),
+        ]);
+    }
+
+    /** Body: {"ids": ["first-solve", ...]}, or {} for all: the "Unlocked" banner was shown. */
+    private function seenAchievements(Request $request): Response
+    {
+        $player = $this->rewardPlayer($this->writer($request));
+        $ids = $request->json()['ids'] ?? null;
+        if ($ids !== null && (!is_array($ids) || !array_is_list($ids) || count($ids) > count(Achievements::ALL)
+            || array_filter($ids, fn($v) => !is_string($v) || !isset(Achievements::ALL[$v])) !== [])) {
+            throw HttpError::validation(['ids' => 'A list of badge ids, or leave it out for all.']);
+        }
+        Achievements::markSeen($this->db, (string)$player['id'], $ids);
+        return Response::json(['unseen' => Achievements::unseen($this->db, (string)$player['id'])]);
+    }
+
+    /** The player finished the how-to-play guide. */
+    private function guideDone(Request $request): Response
+    {
+        $player = $this->rewardPlayer($this->writer($request));
+        Achievements::award($this->db, (string)$player['id']);
+        Achievements::report($this->db, (string)$player['id'], 'learner');
+        return Response::json(['unlocked' => Achievements::unseen($this->db, (string)$player['id'])]);
+    }
+
+    /** Only signed-in users earn badges. @return array<string, mixed> */
+    private function rewardPlayer(Caller $caller): array
+    {
+        if ($caller->user === null) {
+            throw new HttpError(401, 'Unauthorized', 'Sign in to earn rewards.', ['auth' => 'login_required']);
+        }
+        return $this->playerOf($caller, null);
+    }
+
+    /** Before a score or a new game: the quiet first check of a player who played before rewards existed. @param array<string, mixed> $player */
+    private function awardBefore(Caller $caller, array $player): void
+    {
+        if ($caller->user !== null) {
+            Achievements::award($this->db, (string)$player['id']);
+        }
+    }
+
+    /**
+     * After a score or a new game: what it earned, plus anything else not shown yet.
+     * @param array<string, mixed> $player @return array<string, mixed>
+     */
+    private function awardAfter(Caller $caller, array $player): array
+    {
+        if ($caller->user === null) {
+            return [];
+        }
+        Achievements::award($this->db, (string)$player['id']);
+        return ['unlocked' => Achievements::unseen($this->db, (string)$player['id'])];
+    }
+
     private function standings(Request $request): Response
     {
         $this->reader($request);
@@ -540,12 +663,15 @@ final class Api
                  FROM scores WHERE outcome = 'Solved'),
              leads AS (SELECT player_id, COUNT(*) AS first_places FROM ranked WHERE rn = 1 GROUP BY player_id),
              solved AS (SELECT player_id, COUNT(DISTINCT game_code) AS games_solved FROM scores WHERE outcome = 'Solved' GROUP BY player_id),
-             plays AS (SELECT player_id, COUNT(*) AS plays FROM scores GROUP BY player_id)
-             SELECT p.id, p.name, COALESCE(l.first_places, 0) AS first_places, COALESCE(s.games_solved, 0) AS games_solved, pl.plays
+             plays AS (SELECT player_id, COUNT(*) AS plays FROM scores GROUP BY player_id),
+             rewards AS (SELECT player_id, COUNT(*) AS rewards FROM player_achievements GROUP BY player_id)
+             SELECT p.id, p.name, COALESCE(l.first_places, 0) AS first_places, COALESCE(s.games_solved, 0) AS games_solved, pl.plays,
+                    COALESCE(r.rewards, 0) AS rewards
              FROM plays pl
              JOIN players p ON p.id = pl.player_id
              LEFT JOIN leads l ON l.player_id = pl.player_id
              LEFT JOIN solved s ON s.player_id = pl.player_id
+             LEFT JOIN rewards r ON r.player_id = pl.player_id
              ORDER BY first_places DESC, games_solved DESC, pl.plays ASC, p.name ASC
              LIMIT ?",
             [$limit],
@@ -559,6 +685,7 @@ final class Api
                 'firstPlaces' => (int)$row['first_places'],
                 'gamesSolved' => (int)$row['games_solved'],
                 'plays' => (int)$row['plays'],
+                'rewards' => (int)$row['rewards'],
             ];
         }
         return $items;

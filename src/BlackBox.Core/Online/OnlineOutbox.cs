@@ -45,8 +45,12 @@ public enum OutboxKind
 /// Result of sending the outbox. <paramref name="SignedOut"/>: users whose device token no longer works (sign them out).
 /// <paramref name="UserProblem"/>: why a user's changes are waiting (e.g. the account is paused), to tell the player.
 /// </summary>
+/// <paramref name="Unlocked"/>: reward badges the server says a signed-in user has not been shown yet.
 public sealed record SyncResult(int Sent, int Refused, int Waiting, string? AppStatus, string? Error,
-    IReadOnlyList<Guid>? SignedOut = null, string? UserProblem = null);
+    IReadOnlyList<Guid>? SignedOut = null, string? UserProblem = null, IReadOnlyList<UnlockedBadge>? Unlocked = null);
+
+/// <summary>A badge a signed-in user unlocked (from a score or game upload).</summary>
+public sealed record UnlockedBadge(Guid UserId, AchievementInfo Badge);
 
 /// <summary>
 /// The queue of changes for the online service, saved next to the library (online-outbox.json).
@@ -143,8 +147,9 @@ public sealed class OnlineOutbox
             var waitingUsers = new HashSet<Guid>(); // users whose changes can't go now: keep them, in order
             var signedOut = new List<Guid>();
             string? userProblem = null;
+            var unlocked = new List<UnlockedBadge>();
             SyncResult Result(string? appStatus = null, string? error = null) =>
-                new(sent, refused, Count, appStatus, error, signedOut, userProblem);
+                new(sent, refused, Count, appStatus, error, signedOut, userProblem, unlocked);
 
             foreach (var item in Items)
             {
@@ -160,7 +165,11 @@ public sealed class OnlineOutbox
                 }
                 try
                 {
-                    await SendAsync(client, item, playersOnServer, gamesOnServer, ct).ConfigureAwait(false);
+                    var badges = await SendAsync(client, item, playersOnServer, gamesOnServer, ct).ConfigureAwait(false);
+                    if (item.UserId is { } badgeUser)
+                    {
+                        unlocked.AddRange(badges.Select(b => new UnlockedBadge(badgeUser, b)));
+                    }
                     sent++;
                 }
                 catch (ApiException e) when (e.AppStatus is not null)
@@ -212,7 +221,8 @@ public sealed class OnlineOutbox
         }
     }
 
-    private static async Task SendAsync(ApiClient api, OutboxItem item, HashSet<Guid> players, HashSet<string> games, CancellationToken ct)
+    /// <returns>The badges the server says are new for the user (empty for most changes).</returns>
+    private static async Task<IReadOnlyList<AchievementInfo>> SendAsync(ApiClient api, OutboxItem item, HashSet<Guid> players, HashSet<string> games, CancellationToken ct)
     {
         switch (item.Kind)
         {
@@ -221,10 +231,12 @@ public sealed class OnlineOutbox
                 players.Add(item.PlayerId);
                 break;
             case OutboxKind.UploadGame:
+            {
                 await EnsurePlayer(api, item, players, ct).ConfigureAwait(false);
-                await api.UploadGameAsync(item.Code, item.Name, item.GameType, item.PlayerId, ct).ConfigureAwait(false);
+                var game = await api.UploadGameAsync(item.Code, item.Name, item.GameType, item.PlayerId, ct).ConfigureAwait(false);
                 games.Add(item.Code);
-                break;
+                return game.Unlocked ?? [];
+            }
             case OutboxKind.RenameGame:
                 await api.RenameGameAsync(item.Code, item.PlayerId, item.Name, ct).ConfigureAwait(false);
                 break;
@@ -238,9 +250,10 @@ public sealed class OnlineOutbox
                 {
                     await api.UploadGameAsync(item.Code, item.Name, item.GameType, item.PlayerId, ct).ConfigureAwait(false);
                 }
-                await api.SubmitScoreAsync(item.Code, item.Score, ct).ConfigureAwait(false);
-                break;
+                var score = await api.SubmitScoreAsync(item.Code, item.Score, ct).ConfigureAwait(false);
+                return score.Unlocked ?? [];
         }
+        return [];
     }
 
     /// <summary>The old way only: an app creates its own players. An account's player exists already.</summary>

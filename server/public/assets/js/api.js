@@ -54,6 +54,16 @@ export class Api {
     }
 
     standings(limit = 50) { return this.request('GET', `/leaderboard/players?limit=${limit}`); }
+    /** The newest games, each with `leader` (best score by points, or null). */
+    latestLeaders(limit = 5) { return this.request('GET', `/leaderboard/latest?limit=${limit}`); }
+
+    // ----- rewards (badges) -----
+    /** The signed-in user's badges, with `unseen` (not shown yet). */
+    myAchievements() { return this.request('GET', '/achievements'); }
+    /** Every badge, nothing unlocked (for guests). */
+    achievementCatalog() { return this.request('GET', '/achievements/catalog'); }
+    seenAchievements(ids) { return this.request('POST', '/achievements/seen', { ids }); }
+    guideDone() { return this.request('POST', '/achievements/guide', {}); }
 
     sync(page = 1, pageSize = 100, mine = false) {
         return this.request('GET', `/sync?page=${page}&pageSize=${pageSize}${mine ? '&mine=1' : ''}`);
