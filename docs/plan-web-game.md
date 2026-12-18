@@ -20,6 +20,12 @@ Status: ☐ not started · ◐ in progress · ☑ done. Update the status and th
   (`booklet`/`computed`/`manual`), `norm_version`, `norm_at`. Booklet norms are copied from the names by the
   migration and never overwritten. The admin can compute missing norms (in the browser, Web Worker, batches of 20,
   same JS solver as the generator), recompute one game or set one by hand; all in the audit log.
+- Stars per solve (puzzles, and any game with a norm): ★ solved · ★★ at or under the norm · ★★★ at
+  `min(norm − 3, 75% of norm)` or better (the rush thresholds).
+- Puzzle atoms on the biggest boards are kept low so the generator finishes (the solver needs minutes for 15×15
+  with 12 atoms): 13×13 5–10 · 14×14 6–10 · 15×15 6–10. Other sizes use the random-game ranges.
+- Board sizes, solver and admin norms are live (deployed 2026-12-18). The pull request for `home-and-rewards` waits
+  until after phase 5.
 - Rush: start 3:00 on 6×6 with 2 atoms, harder each solve. Solve at or under the norm: +30 s; at
   `min(norm − 3, 75% of norm)` or better: +45 s. Skip: −20 s. A wrong check costs points, not time. Rush games come
   from the puzzle pool (fair, with a norm, picked by the server).
