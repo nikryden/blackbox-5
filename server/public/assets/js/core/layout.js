@@ -20,6 +20,16 @@ const RANDOM_ATOMS = Object.freeze({
     6: [2, 5], 7: [2, 6], 8: [3, 8], 9: [3, 9], 10: [4, 10], 11: [4, 12], 12: [5, 14], 13: [5, 15], 14: [6, 16], 15: [6, 18],
 });
 export const randomAtomRange = (n = SIZE) => RANDOM_ATOMS[n] ?? RANDOM_ATOMS[SIZE];
+/** Every atom count offered for random games on an n×n board, smallest first. */
+export function randomAtomChoices(n = SIZE) {
+    const [lo, hi] = randomAtomRange(n);
+    return Array.from({ length: hi - lo + 1 }, (_, i) => lo + i);
+}
+/** `k` moved into the random-game range of an n×n board (the nearest end when outside, the low end when not a number). */
+export function clampRandomAtoms(k, n = SIZE) {
+    const [lo, hi] = randomAtomRange(n);
+    return Number.isInteger(k) ? Math.min(hi, Math.max(lo, k)) : lo;
+}
 
 const MASK64 = (1n << 64n) - 1n;
 const MIX_A = 0x9E3779B97F4A7C15n;

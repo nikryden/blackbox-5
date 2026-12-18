@@ -48,8 +48,9 @@ const app = {
         pending = { layout, game, timeLimitMs };
         navigate('/play/game');
     },
-    playRandom(atomCount, timeLimitMs) {
-        app.play(Layout.random(atomCount), null, timeLimitMs);
+    /** A new random layout with `atomCount` atoms on a `size`×`size` board (default 8×8). */
+    playRandom(atomCount, timeLimitMs, size = 8) {
+        app.play(Layout.random(atomCount, size), null, timeLimitMs);
     },
     url: (path) => base + path,
 };

@@ -1,13 +1,14 @@
 // Start page (HomeViewModel / HomeView.xaml): a hero with a live demo board and the main play button, the big
 // menu buttons, the newest games with their leaders, the player, the rules and a folding "New random game".
 import { cellIndex, parseCell } from '../core/board.js';
-import { Layout } from '../core/layout.js';
+import { Layout, clampRandomAtoms } from '../core/layout.js';
 import { GameSession } from '../core/session.js';
 import { createBoard } from '../board-view.js';
 import { leaderboard, solvedCount } from '../library.js';
 import { GROUP_MEDALS } from './rewards.js';
 import {
-    ATOM_COUNTS, TIME_OPTIONS, atomsText, button, duration, field, h, icon, minutesToMs, plural, prompt, select,
+    SIZE_OPTIONS, TIME_OPTIONS, atomOptions, atomsText, button, duration, field, fill, h, icon, minutesToMs, plural, prompt, select,
+    sizeTag,
 } from '../ui.js';
 
 /** The demo board's atoms and the rays it fires, in turn (a hit, reflections and detours). */
@@ -19,18 +20,32 @@ export function homePage(app) {
     const { library, api } = app;
     const s = library.settings;
     const signedIn = !!app.user;
-    let atoms = Math.min(8, Math.max(3, s.randomAtomCount));
+    let size = s.randomBoardSize;
+    let atoms = clampRandomAtoms(s.randomAtomCount, size);
     let minutes = TIME_OPTIONS.some((o) => o.value === s.timeLimitMinutes) ? s.timeLimitMinutes : 0;
     const player = library.currentPlayer;
 
-    const playRandom = () => app.playRandom(atoms, minutesToMs(minutes));
+    const playRandom = () => app.playRandom(atoms, minutesToMs(minutes), size);
 
     // ----- New random game (folds open; at the bottom) -----
+    const atomField = h('div');
+    const renderAtoms = () => fill(atomField, field('Atoms',
+        select(atomOptions(size), atoms, (v) => { atoms = v; s.randomAtomCount = v; app.save(); }, { 'aria-label': 'Atoms' })));
+    renderAtoms();
     const randomSection = h('details.card.random-fold',
         h('summary.section-title', 'New random game'),
-        h('div.grid2.mt12',
-            field('Atoms', select(ATOM_COUNTS.map((n) => ({ label: String(n), value: n })), atoms, (v) => { atoms = v; s.randomAtomCount = v; app.save(); }, { 'aria-label': 'Atoms' })),
+        h('div.grid3.mt12',
+            field('Board', select(SIZE_OPTIONS, size, (v) => {
+                size = v;
+                atoms = clampRandomAtoms(atoms, size);
+                s.randomBoardSize = size;
+                s.randomAtomCount = atoms;
+                app.save();
+                renderAtoms();
+            }, { 'aria-label': 'Board size' })),
+            atomField,
             field('Time mode', select(TIME_OPTIONS, minutes, (v) => { minutes = v; s.timeLimitMinutes = v; app.save(); }, { 'aria-label': 'Time mode' }))),
+        h('p.muted.small.mt8', 'Bigger boards hide more atoms. Only 8×8 games can be played in the desktop app.'),
         button('Play', playRandom, 'accent big block', { class: 'mt16' }),
         h('p.muted.small.mt10', 'Finished random games are saved in your library so you can replay them.'));
     randomSection.open = s.homeRandomOpen ?? !signedIn;
@@ -138,7 +153,7 @@ export function homePage(app) {
         return h('button.latest-row', { type: 'button', title: `Play ${info.name}`, onclick: () => playByCode(info.code, info.name) },
             h('span.grow',
                 h('span.strong.ellipsis.block', info.name),
-                h('span.muted.small', atomsText(info.atoms))),
+                h('span.muted.small', atomsText(info.atoms), sizeTag(info.size))),
             leader
                 ? h('span.latest-leader', h('span.trophy', { 'aria-hidden': 'true' }, '🏆'),
                     h('span', h('span.strong', leader.player || '-'), h('span.muted.small.block', `${leader.score} pts · ${duration(leader.durationMs)}`)))
@@ -158,7 +173,8 @@ export function homePage(app) {
     function localLatest() {
         return [...playable].reverse().slice(0, 5).map((g) => {
             const top = leaderboard(g)[0];
-            return { code: g.code, name: g.name, atoms: Layout.parse(g.code).count,
+            const layout = Layout.parse(g.code);
+            return { code: g.code, name: g.name, atoms: layout.count, size: layout.size,
                 leader: top ? { player: top.player, score: top.score, durationMs: top.durationMs } : null };
         });
     }
@@ -171,7 +187,7 @@ export function homePage(app) {
 
     api.latestLeaders(5).then(
         (result) => showLatest(result.items.map((g) => ({
-            code: g.code, name: g.name, atoms: g.atoms,
+            code: g.code, name: g.name, atoms: g.atoms, size: g.size ?? 8,
             leader: g.leader ? { player: g.leader.playerName, score: g.leader.score, durationMs: g.leader.gameTimeMs } : null,
         }))),
         () => showLatest(localLatest()));

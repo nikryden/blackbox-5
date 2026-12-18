@@ -43,9 +43,11 @@ export class Api {
     me() { return this.request('GET', '/auth/me'); }
     info() { return this.request('GET', ''); }
 
-    findGames({ q = '', sort = 'popular', page = 1, pageSize = 20 } = {}) {
+    /** size: only games on that board (web only; null = every size). */
+    findGames({ q = '', sort = 'popular', page = 1, pageSize = 20, size = null } = {}) {
         const query = new URLSearchParams({ sort, page: String(page), pageSize: String(pageSize) });
         if (q.trim()) query.set('q', q.trim());
+        if (size) query.set('size', String(size));
         return this.request('GET', `/games?${query}`);
     }
 

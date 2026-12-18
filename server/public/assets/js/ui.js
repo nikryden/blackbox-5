@@ -1,5 +1,7 @@
 // Small UI toolkit for the web game: building elements, dialogs (like the app's InputDialog and message boxes),
 // the toast, the Points/Time switch, leaderboard rows and the text formats from ViewModels/Common.cs.
+import { MAX_SIZE, MIN_SIZE, SIZE } from './core/board.js';
+import { randomAtomChoices } from './core/layout.js';
 
 /** h('div.card', { onclick }, child, ...) — tag with optional .classes; attrs: on* = listeners, class, text, ... */
 export function h(spec, attrs = {}, ...children) {
@@ -243,6 +245,15 @@ export function relative(iso) {
 /** Time modes (TimeOption). */
 export const TIME_OPTIONS = [0, 1, 2, 3, 5, 10].map((minutes) => ({ value: minutes, label: minutes === 0 ? 'No time limit' : `${minutes} min` }));
 export const ATOM_COUNTS = [3, 4, 5, 6, 7, 8];
+/** "10×10". */
+export const sizeText = (n) => `${n}×${n}`;
+/** Board sizes for a <select> (web only: 6×6 to 15×15; 8×8 is the classic board). */
+export const SIZE_OPTIONS = Array.from({ length: MAX_SIZE - MIN_SIZE + 1 }, (_, i) => MIN_SIZE + i)
+    .map((n) => ({ value: n, label: sizeText(n) }));
+/** Atom counts for a new random game on an n×n board, for a <select>. */
+export const atomOptions = (n) => randomAtomChoices(n).map((k) => ({ label: String(k), value: k }));
+/** A small "10×10" tag next to a game's name; nothing for the classic 8×8 board unless `always`. */
+export const sizeTag = (n, always = false) => (n === SIZE && !always ? null : h('span.size-tag', { title: `${sizeText(n)} board` }, sizeText(n)));
 export const minutesToMs = (minutes) => (minutes ? minutes * 60000 : null);
 
 /** Inline SVG icons (stand-ins for Segoe Fluent Icons). */

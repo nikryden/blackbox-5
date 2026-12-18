@@ -2,11 +2,11 @@
 // Top 10 and history, and play / edit / rename / delete.
 import { Layout } from '../core/layout.js';
 import {
-    GameOrigin, atomCount, best, bestTime, displayCode, lastPlayed, playCount, solvedCount, topPlays,
+    GameOrigin, atomCount, best, bestTime, boardSize, displayCode, lastPlayed, playCount, solvedCount, topPlays,
 } from '../library.js';
 import {
     TIME_OPTIONS, atomsText, button, confirm, copyText, date, dateTime, duration, field, fill, h, info, leaderList, minutesToMs,
-    originText, outcomeText, prompt, relative, select, sortSwitch, timeLimitText,
+    originText, outcomeText, prompt, relative, select, sizeText, sortSwitch, timeLimitText,
 } from '../ui.js';
 import { syncBar } from './syncbar.js';
 
@@ -16,13 +16,14 @@ export function libraryPage(app, selectGame) {
     let search = '';
     let origin = null;
     let atoms = null;
+    let size = null;
     let played = 'All';
     let sort = { key: 'sortDate', desc: true };
     let selected = selectGame ?? null;
 
     const time = (iso) => (iso ? Date.parse(iso) : 0);
     const rowsOf = () => library.games.map((g) => ({
-        game: g, name: g.name, origin: originText(g.origin), atoms: atomCount(g), plays: playCount(g), solved: solvedCount(g),
+        game: g, name: g.name, origin: originText(g.origin), size: boardSize(g), atoms: atomCount(g), plays: playCount(g), solved: solvedCount(g),
         best: best(g)?.score ?? null, bestTime: bestTime(g), lastPlayed: lastPlayed(g),
         sortDate: time(lastPlayed(g) ?? g.createdAt),
         fromWeb: g.origin === GameOrigin.Online, onWeb: g.onServer || g.origin === GameOrigin.Online,
@@ -35,6 +36,7 @@ export function libraryPage(app, selectGame) {
             && !displayCode(g).toLowerCase().includes(s) && !g.code.toLowerCase().includes(s)
             && !g.plays.some((p) => String(p.player).toLowerCase().includes(s))) return false;
         if (origin && g.origin !== origin) return false;
+        if (size && r.size !== size) return false;
         if (atoms && r.atoms !== atoms) return false;
         if (played === 'NeverPlayed') return r.plays === 0;
         if (played === 'NotSolved') return r.solved === 0;
@@ -63,16 +65,19 @@ export function libraryPage(app, selectGame) {
     const atomSelect = () => select([{ label: 'Any number of atoms', value: null },
         ...[...new Set(library.games.map(atomCount))].sort((a, b) => a - b).map((n) => ({ label: atomsText(n), value: n }))],
     atoms, (v) => { atoms = v; render(); }, { 'aria-label': 'Atoms' });
+    const sizeSelect = () => select([{ label: 'Any board size', value: null },
+        ...[...new Set(library.games.map(boardSize))].sort((a, b) => a - b).map((n) => ({ label: sizeText(n), value: n }))],
+    size, (v) => { size = v; render(); }, { 'aria-label': 'Board size' });
     const playedSelect = () => select([
         { label: 'Played or not', value: 'All' }, { label: 'Never played', value: 'NeverPlayed' },
         { label: 'Not solved yet', value: 'NotSolved' }, { label: 'Solved', value: 'Solved' },
     ], played, (v) => { played = v; render(); }, { 'aria-label': 'Played' });
     const filterRow = h('div.filters');
-    const renderFilters = () => fill(filterRow, searchInput, originSelect(), atomSelect(), playedSelect(),
+    const renderFilters = () => fill(filterRow, searchInput, originSelect(), sizeSelect(), atomSelect(), playedSelect(),
         button('Clear filters', () => {
             search = '';
             searchInput.value = '';
-            origin = atoms = null;
+            origin = atoms = size = null;
             played = 'All';
             renderFilters();
             render();
@@ -81,7 +86,7 @@ export function libraryPage(app, selectGame) {
 
     // ----- table -----
     const columns = [
-        ['name', 'Name'], ['web', 'Web'], ['origin', 'Type'], ['atoms', 'Atoms', 'num'], ['plays', 'Plays', 'num'],
+        ['name', 'Name'], ['web', 'Web'], ['origin', 'Type'], ['size', 'Board', 'num'], ['atoms', 'Atoms', 'num'], ['plays', 'Plays', 'num'],
         ['best', 'Best', 'num'], ['bestTime', 'Best time', 'num'], ['lastPlayed', 'Last played'],
     ];
     const tbody = h('tbody');
@@ -120,7 +125,7 @@ export function libraryPage(app, selectGame) {
         const history = [...g.plays].sort((a, c) => Date.parse(c.playedAt) - Date.parse(a.playedAt));
         fill(details,
             h('h2.detail-title', g.name),
-            h('p.muted.m0', `${originText(g.origin)} · ${atomCount(g)} atoms · by ${g.author || '-'}`),
+            h('p.muted.m0', `${originText(g.origin)} · ${sizeText(boardSize(g))} · ${atomsText(atomCount(g))} · by ${g.author || '-'}`),
             h('p.muted.m0', `Added ${date(g.createdAt)}`),
             h('div.stats3.mt12',
                 h('div', h('span.field-label', 'Plays'), h('div.big-value', String(playCount(g)))),
@@ -169,7 +174,7 @@ export function libraryPage(app, selectGame) {
             const tr = h('tr.clickable', { class: r.game === selected ? 'selected' : '', tabIndex: 0, 'aria-selected': String(r.game === selected) },
                 h('td', r.name),
                 h('td.webcell', { title: webTitle, 'aria-label': webTitle }, h(`span.webdot${r.fromWeb ? '.from' : ''}`), h(`span.webdot${r.onWeb ? '.on' : ''}`)),
-                h('td', r.origin), h('td.num', String(r.atoms)), h('td.num', String(r.plays)),
+                h('td', r.origin), h('td.num', sizeText(r.size)), h('td.num', String(r.atoms)), h('td.num', String(r.plays)),
                 h('td.num', r.best ?? '-'), h('td.num', duration(r.bestTime)), h('td', relative(r.lastPlayed)));
             tr.addEventListener('click', () => { selected = r.game; render(); });
             tr.addEventListener('dblclick', () => app.play(Layout.parse(r.game.code), r.game, minutesToMs(minutes)));
@@ -233,7 +238,7 @@ export function libraryPage(app, selectGame) {
         app.save();
         search = '';
         searchInput.value = '';
-        origin = atoms = null;
+        origin = atoms = size = null;
         played = 'All';
         renderFilters();
         render();

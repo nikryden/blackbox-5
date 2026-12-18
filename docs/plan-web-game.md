@@ -32,7 +32,7 @@ Status: ☐ not started · ◐ in progress · ☑ done. Update the status and th
 |---|---|---|---|
 | 1 | Quick wins: hint toast, detour symbol themes, atom styles, mark empty cells | S | ☑ |
 | 2 | Size foundation: `Geometry(n)` in JS + PHP, new code format, migration 004 (sizes **and** norm columns), fixtures per size, app callers filtered | L | ☑ |
-| 3 | Sizes in the UI: random game, editor, library, leaderboards, size badges | M | ☐ |
+| 3 | Sizes in the UI: random game, editor, library, leaderboards, size badges | M | ☑ |
 | 4 | Solver: uniqueness check + M + norm (JS, `core/solver.js`); calibrate slack on the booklet; admin "compute missing norms" | L | ☐ |
 | 5 | 5000 puzzles: `dev/make-puzzles.mjs` → `private/sql/puzzles.sql`; Puzzles page; stars per solve | M | ☐ |
 | 6 | Discovery reward | M | ☐ |
@@ -133,6 +133,19 @@ back but the summary); 4b admin page and `POST /admin/games/norms`.
   `wsl` call (the distro stops between calls and the containers exit), and use `--network host` +
   `http://localhost:8088` (the `web` alias did not resolve from the Playwright container).
   Next: phase 3 (sizes in the UI).
+- Phase 3 (2026-12-18): done. `core/layout.js`: `randomAtomChoices(n)`, `clampRandomAtoms(k, n)`. `library.js`:
+  `boardSize(game)`, setting `randomBoardSize` (8; reset to 8 if not 6..15). `ui.js`: `sizeText`, `SIZE_OPTIONS`,
+  `atomOptions(n)`, `sizeTag(n)` (`.size-tag` pill, nothing on 8×8). `app.playRandom(atoms, ms, size)`.
+  Home "New random game" and the result card: Board + Atoms (+ Time mode); the game subtitle starts with the size.
+  Editor: Board select (new games start on 8×8; changing size keeps the atoms that fit, board rebuilt), limit
+  `maxAtoms(size)`. Library: Board column + filter, size in the details. Leaderboards: size filter (online passes
+  `size` to `api.findGames`), size tag on cards; home "Latest games" shows the tag (`/leaderboard/latest` has `size`).
+  Reward badges in `Achievements.php` (31 now): `wide-board` (10×10+), `huge-board` (12×12+), `giant-board`
+  (15×15) in Skill, `board-collector` (5 sizes, progress) in Persistence; no new group, so the app's medals are
+  unchanged. Tests: JS (atom choices, `boardSize`, setting) and an API check that a 10×10 solve earns Wide board.
+  Checked with Playwright (desktop 1400 and phone 390; a new user registered through Mailpit, since the test users'
+  passwords change during the API tests; the CSP needs `bypassCSP: true` for `waitForFunction`).
+  Next: phase 4a (solver).
 
 ## Bringing it to the app later
 

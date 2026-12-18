@@ -1,8 +1,11 @@
 // Every game's leaderboard and an overall ranking of the players (LeaderboardsViewModel / LeaderboardsView.xaml),
 // from the online service (public: no sign-in needed) or from this browser's library.
 import { Layout } from '../core/layout.js';
-import { atomCount, lastPlayed, playCount, solvedCount, topPlays } from '../library.js';
-import { atomsText, button, dateTime, fill, h, icon, leaderList, minutesToMs, originText, plural, sortSwitch, timeLimitText } from '../ui.js';
+import { atomCount, boardSize, lastPlayed, playCount, solvedCount, topPlays } from '../library.js';
+import {
+    SIZE_OPTIONS, atomsText, button, dateTime, fill, h, icon, leaderList, minutesToMs, originText, plural, select, sizeTag, sizeText,
+    sortSwitch, timeLimitText,
+} from '../ui.js';
 import { syncBar } from './syncbar.js';
 
 const ONLINE_PAGE_SIZE = 12;
@@ -13,6 +16,7 @@ export function leaderboardsPage(app, startOnline) {
     let showOnline = startOnline;
     let search = '';
     let onlyToBeat = false;
+    let size = null; // only games on this board (web only)
     let allBoards = [];
     let standings = [];
     let loadVersion = 0;
@@ -66,8 +70,14 @@ export function leaderboardsPage(app, startOnline) {
         else buildLocalBoards();
     }));
     renderSort();
+    const sizeSelect = select([{ label: 'Any board size', value: null }, ...SIZE_OPTIONS], size, (v) => {
+        size = v;
+        if (showOnline) loadOnline();
+        else filter();
+    }, { 'aria-label': 'Board size', class: 'size-filter' });
     const toolbar = h('div.board-tools',
         h('div.grow', searchInput),
+        sizeSelect,
         h('label.check', toBeat, h('span', 'Only games ', h('strong', me), " doesn't lead")),
         h('div.row', h('span.muted', 'Best'), sortHolder));
     const noMatch = h('p.muted', { hidden: true }, 'No games match.');
@@ -115,6 +125,7 @@ export function leaderboardsPage(app, startOnline) {
             .sort((a, b) => solvedCount(b) - solvedCount(a) || Date.parse(lastPlayed(b) ?? 0) - Date.parse(lastPlayed(a) ?? 0))
             .map((g) => ({
                 name: g.name,
+                size: boardSize(g),
                 details: `${atomsText(atomCount(g))} · ${originText(g.origin)} · ${plural(playCount(g), 'play')}`,
                 rows: topPlays(g, order, 10).map((p, i) => ({
                     rank: i + 1, player: p.player, score: p.score, durationMs: p.durationMs,
@@ -136,12 +147,13 @@ export function leaderboardsPage(app, startOnline) {
             const time = byTime();
             const myId = app.user?.playerId ?? null;
             const standingsTask = api.standings(50);
-            const page = await api.findGames({ q: search, sort: 'popular', pageSize: ONLINE_PAGE_SIZE });
+            const page = await api.findGames({ q: search, sort: 'popular', pageSize: ONLINE_PAGE_SIZE, size });
             const boards = await Promise.all(page.items.map(async (game) => {
                 const top = game.solved > 0 ? (await api.leaderboard(game.code, time)).items : [];
                 const creator = game.createdBy?.name ? ` · by ${game.createdBy.name}` : '';
                 return {
                     name: game.name,
+                    size: game.size ?? 8,
                     details: `${atomsText(game.atoms)} · ${game.type}${creator} · ${plural(game.plays, 'play')}`,
                     rows: top.map((s) => ({
                         rank: s.rank, player: s.playerName, score: s.score, durationMs: s.gameTimeMs,
@@ -161,8 +173,8 @@ export function leaderboardsPage(app, startOnline) {
             filter();
             renderStandings();
             summary.textContent = page.total === 0
-                ? (search.trim() ? 'No online games match.' : 'No games online yet.')
-                : `${plural(page.total, 'game')} online${page.total > page.items.length ? ` · showing the ${page.items.length} most played` : ''} · ${plural(list.length, 'player')}`;
+                ? (search.trim() || size ? 'No online games match.' : 'No games online yet.')
+                : `${plural(page.total, size ? `${sizeText(size)} game` : 'game')} online${page.total > page.items.length ? ` · showing the ${page.items.length} most played` : ''} · ${plural(list.length, 'player')}`;
         } catch (e) {
             if (version === loadVersion) {
                 summary.textContent = e.status ? `The server said: ${e.message}` : 'The server could not be reached.';
@@ -191,14 +203,15 @@ export function leaderboardsPage(app, startOnline) {
     function filter() {
         const s = showOnline ? '' : search.trim().toLowerCase(); // online searches on the server
         const boards = allBoards
+            .filter((b) => showOnline || !size || b.size === size) // online, the server filters by size
             .filter((b) => !s || b.name.toLowerCase().includes(s) || b.rows.some((r) => String(r.player).toLowerCase().includes(s)))
             .filter((b) => !onlyToBeat || b.rows.length === 0 || !b.rows[0].isCurrentPlayer);
         fill(boardsEl, boards.map((b) => h('section.card.board-card',
             h('div.row.head-row.top',
-                h('div.grow', h('div.strong.ellipsis.board-name', b.name), h('div.muted.small', b.details)),
+                h('div.grow', h('div.strong.ellipsis.board-name', b.name, sizeTag(b.size)), h('div.muted.small', b.details)),
                 button(app.isGuest ? '🔒 Play' : 'Play', b.play, 'small', { 'aria-label': `Play ${b.name}` })),
             b.rows.length ? leaderList(b.rows, byTime()) : h('p.muted.mt8', 'Not solved yet. Be the first!'))));
-        noMatch.hidden = !(boards.length === 0 && !loading && (allBoards.length > 0 || (showOnline && search.trim())));
+        noMatch.hidden = !(boards.length === 0 && !loading && (allBoards.length > 0 || (showOnline && (search.trim() || size))));
     }
 
     function renderStandings() {

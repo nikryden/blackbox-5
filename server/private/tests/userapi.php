@@ -208,6 +208,10 @@ function runUserApiTests(string $base, Db $db, array $fixtures): void
         same(201, $status, json_encode($saved));
         same(1, $saved['score']);
         same(422, $web->call('POST', "/games/{$ten['code']}/scores", ['rays' => [41], 'scoreId' => TestApp::guid()] + $score)[0], 'port 41 on 10x10');
+        $badges = array_column($web->call('GET', '/achievements', null, false)[1]['items'], null, 'id');
+        check($badges['wide-board']['unlocked'], 'a 10x10 solve earns "Wide board"');
+        check(!$badges['huge-board']['unlocked'] && !$badges['giant-board']['unlocked'], 'but not the bigger boards');
+        same(2, $badges['board-collector']['progress'], '8x8 and 10x10 solved');
 
         // An 8x8 puzzle (premade, web only).
         $puzzle = \BlackBox\Server\Game\Layout::fromCells([[1, 0], [6, 2], [3, 5], [0, 7], [7, 6]])->code();

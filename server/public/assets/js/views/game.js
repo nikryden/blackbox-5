@@ -1,15 +1,15 @@
 // Plays one game (GameViewModel / GameView.xaml). When the game ends, the play is recorded in the library
 // (random games are saved then) and, when signed in, sent to the online service.
 import { SoundEffect } from '../audio/catalog.js';
-import { Layout } from '../core/layout.js';
+import { Layout, clampRandomAtoms } from '../core/layout.js';
 import { RayOutcome } from '../core/raytracer.js';
 import { GameOutcome, GameSession } from '../core/session.js';
 import { GameOrigin, best, bestFor, topPlays } from '../library.js';
 import { createBoard } from '../board-view.js';
 import { TIMED_TIP, TIPS, nextTipIndex } from '../looks.js';
 import {
-    ATOM_COUNTS, TIME_OPTIONS, atomsText, button, confirm, copyText, dateTime, duration, field, fill, h, icon, leaderList, leaderRow,
-    minutesToMs, originText, prompt, select, sortSwitch, timeLimitText, toast,
+    SIZE_OPTIONS, TIME_OPTIONS, atomOptions, atomsText, button, confirm, copyText, dateTime, duration, field, fill, h, icon, leaderList,
+    leaderRow, minutesToMs, originText, prompt, select, sizeText, sortSwitch, timeLimitText, toast,
 } from '../ui.js';
 
 const LOW_TIME_MS = 30000;
@@ -75,8 +75,8 @@ export function gamePage(app, layout, game, timeLimitMs) {
     // ----- side panel -----
     const title = h('h1.page-title', game?.name ?? 'Random game');
     const subtitle = game
-        ? `${atomsText(layout.count)} · ${originText(game.origin)} · ${timeLimitText(timeLimitMs)}`
-        : `${atomsText(layout.count)} · ${timeLimitText(timeLimitMs)}`;
+        ? `${sizeText(layout.size)} · ${atomsText(layout.count)} · ${originText(game.origin)} · ${timeLimitText(timeLimitMs)}`
+        : `${sizeText(layout.size)} · ${atomsText(layout.count)} · ${timeLimitText(timeLimitMs)}`;
     const previousBest = describeBests(game);
 
     const scoreValue = h('div.stat-value', '0');
@@ -281,7 +281,12 @@ export function gamePage(app, layout, game, timeLimitMs) {
         playing.hidden = true;
         checkMessage.hidden = true;
         const savedAs = h('p', `Saved in your library as "${game.name}"`);
-        let newAtoms = Math.min(8, Math.max(3, layout.count));
+        let newSize = layout.size;
+        let newAtoms = clampRandomAtoms(layout.count, newSize);
+        const newAtomField = h('div');
+        const renderNewAtoms = () => fill(newAtomField, field('Atoms',
+            select(atomOptions(newSize), newAtoms, (v) => (newAtoms = v), { 'aria-label': 'Atoms for new game' })));
+        renderNewAtoms();
         let newMinutes = TIME_OPTIONS.find((o) => minutesToMs(o.value) === timeLimitMs)?.value ?? settings.timeLimitMinutes;
         fill(resultCard,
             h(`div.result-title.${result.isSolved ? 'success-text' : 'warning-text'}`, resultTitle),
@@ -308,13 +313,19 @@ export function gamePage(app, layout, game, timeLimitMs) {
             game.origin !== GameOrigin.Random ? null : h('div.card.compact.mt12.inner',
                 h('div.strong.mb8', 'New random game'),
                 h('div.grid2',
-                    field('Atoms', select(ATOM_COUNTS.map((n) => ({ label: String(n), value: n })), newAtoms, (v) => (newAtoms = v), { 'aria-label': 'Atoms for new game' })),
-                    field('Time mode', select(TIME_OPTIONS, newMinutes, (v) => (newMinutes = v), { 'aria-label': 'Time mode for new game' }))),
+                    field('Board', select(SIZE_OPTIONS, newSize, (v) => {
+                        newSize = v;
+                        newAtoms = clampRandomAtoms(newAtoms, newSize);
+                        renderNewAtoms();
+                    }, { 'aria-label': 'Board size for new game' })),
+                    newAtomField),
+                field('Time mode', select(TIME_OPTIONS, newMinutes, (v) => (newMinutes = v), { 'aria-label': 'Time mode for new game' })),
                 button('Play new random game', () => {
+                    settings.randomBoardSize = newSize;
                     settings.randomAtomCount = newAtoms;
                     settings.timeLimitMinutes = newMinutes;
                     app.save();
-                    app.playRandom(newAtoms, minutesToMs(newMinutes));
+                    app.playRandom(newAtoms, minutesToMs(newMinutes), newSize);
                 }, 'block')),
             h('a.btn.block.mt8', {
                 href: app.url(`/library/${game.id}`), 'data-link': '',

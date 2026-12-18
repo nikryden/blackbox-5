@@ -1,5 +1,6 @@
 // Port of src/BlackBox.Core/Library/GameLibrary.cs and SavedGame.cs: every saved game with its play history,
 // and the settings, kept in the browser (localStorage). Guests have one library; each signed-in user has their own.
+import { SIZE, isBoardSize } from './core/board.js';
 import { Layout, MIN_ATOMS, maxAtoms } from './core/layout.js';
 
 export const GameOrigin = Object.freeze({ Created: 'Created', Random: 'Random', Imported: 'Imported', Legacy: 'Legacy', Online: 'Online' });
@@ -23,6 +24,7 @@ export function defaultSettings() {
         atomStyle: 'classic',
         showTips: true,
         tipIndex: -1,
+        randomBoardSize: SIZE, // board for new random games (6..15)
     };
 }
 
@@ -40,6 +42,8 @@ const time = (iso) => (iso ? Date.parse(iso) : 0);
 // ----- one game (SavedGame) -----
 
 export const atomCount = (game) => Layout.parse(game.code).count;
+/** The game's board size (8 for classic games). */
+export const boardSize = (game) => Layout.sizeOfCode(game.code) ?? SIZE;
 export const displayCode = (game) => Layout.formatCode(game.code);
 export const playCount = (game) => game.plays.length;
 export const solvedCount = (game) => game.plays.filter((p) => p.outcome === 'Solved').length;
@@ -113,6 +117,7 @@ export class Library {
             }
         }
         this.settings = { ...defaultSettings(), ...(data?.settings ?? {}) };
+        if (!isBoardSize(this.settings.randomBoardSize)) this.settings.randomBoardSize = SIZE;
         this.games = (data?.games ?? []).filter((g) => g && Layout.tryParse(g.code)).map((g) => ({
             id: g.id ?? uuid(), name: String(g.name ?? ''), code: g.code, origin: g.origin ?? GameOrigin.Imported,
             createdAt: g.createdAt ?? new Date().toISOString(), author: g.author ?? '', plays: Array.isArray(g.plays) ? g.plays : [],

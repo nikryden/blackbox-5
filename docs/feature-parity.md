@@ -56,10 +56,10 @@ What each BlackBox client can do. Keep this up to date when a feature changes in
 
 | Feature | App | Web | Notes |
 |---|:-:|:-:|---|
-| Reward badges (27, in five groups) earned only by signed-in players; the server decides (`Game/Achievements.php`) and sends the texts | ✓ | ✓ | Neither client has its own copy of the rules |
+| Reward badges (31, in five groups) earned only by signed-in players; the server decides (`Game/Achievements.php`) and sends the texts | ✓ | ✓ | Neither client has its own copy of the rules |
 | "Reward unlocked": toast and sound (new "Reward" effect, built-in "Sparkle"), once per badge; a banner on the game's result card | ✓ | ✓ | Shown badges are marked seen on the server (`POST /achievements/seen`) |
 | Rewards page: badges by group, unlocked with date, locked greyed with progress; guests see all with "sign in to earn" | ✓ | ✓ | App: `AchievementsView`; web: `/rewards` |
-| Home page: Rewards strip ("n of 27 unlocked", latest three, See all) | ✓ | ✓ | |
+| Home page: Rewards strip ("n of 31 unlocked", latest three, See all) | ✓ | ✓ | |
 | Finishing the how-to-play guide earns "Learner" | ✓ | ✓ | `POST /achievements/guide` |
 | Reward count in the online players ranking | ✓ | ✓ | |
 
@@ -88,7 +88,9 @@ What each BlackBox client can do. Keep this up to date when a feature changes in
 | Detour markers: Numbers, Shapes, Animals, Food, Space or Letters (same colour and symbol at both ends) | — | ✓ | *web only* for now; Settings → Look; lists in `js/looks.js` |
 | Atom style for your guesses: Classic, Sapphire, Amethyst, Ruby, Pearl, Graphite, Neon, Rainbow | — | ✓ | *web only* for now; Settings → Look. The reveal colours stay |
 | Phone-sized screens | — | ✓ | *web only* |
-| Board sizes 6×6 to 15×15 (sized game codes; the board scales, compact rim on phones) | — | ◐ | *web only* ([plan-web-game.md](plan-web-game.md)); the app sees only 8×8 games. Web: sized games play from a shared link; random games, the editor and the library get sizes in phase 3 |
+| Board sizes 6×6 to 15×15 (sized game codes; the board scales, compact rim on phones) | — | ✓ | *web only* ([plan-web-game.md](plan-web-game.md)); the app sees only 8×8 games |
+| Board size in the UI: Board choice for new random games (home and result card; atoms follow the size; remembered as `randomBoardSize`) and in the editor (atoms that fit are kept); Board column and filter in the library; board-size filter on the leaderboards (online: `/games?size=N`); a "10×10" tag on games that are not 8×8 | — | ✓ | *web only*. The editor starts on 8×8 |
+| Board-size reward badges: Wide board (10×10+), Huge board (12×12+), Giant board (15×15), Board collector (5 sizes) | ◐ | ✓ | Server badges, so the app lists them too, but the app can only earn them through games played on the web |
 | Front page that presents the game (`/`): rules, reward badges, the new start page, "guest or free account" and sign-up buttons | — | ✓ | *web only*: the app opens on its menu |
 
 ## Web-only plan

@@ -12,7 +12,8 @@ const { trace } = await core('raytracer.js');
 const { GameSession, GameOutcome, traceAll } = await core('session.js');
 const { cellName, parseCell, portFromOutside, outside, edgeCell } = await core('board.js');
 const guide = await core('guide.js');
-const { Library } = await import(join(server, 'public/assets/js/library.js'));
+const libraryModule = await import(join(server, 'public/assets/js/library.js'));
+const { Library } = libraryModule;
 const fixtures = JSON.parse(readFileSync(join(server, 'private/tests/fixtures.json'), 'utf8'));
 
 let passed = 0;
@@ -225,7 +226,7 @@ test('guide: every ray step shows the outcome it explains', () => {
 
 // ----- board sizes (web only): geometry, sized codes, rays -----
 const { geometry, MIN_SIZE, MAX_SIZE } = await core('board.js');
-const { maxAtoms, randomAtomRange } = await core('layout.js');
+const { maxAtoms, randomAtomRange, randomAtomChoices, clampRandomAtoms } = await core('layout.js');
 const sizes = Array.from({ length: MAX_SIZE - MIN_SIZE + 1 }, (_, i) => MIN_SIZE + i);
 const sizedFixtures = JSON.parse(readFileSync(join(server, 'private/tests/fixtures-sizes.json'), 'utf8'));
 const rayText = (ray) => (ray.outcome === 'Hit' ? 'H' : ray.outcome === 'Reflection' ? 'R' : `D${ray.exit}`);
@@ -323,6 +324,25 @@ test('sizes: a 12×12 game scores and names cells like A12', () => {
     same(GameOutcome.Solved, session.check().result.outcome);
     same(1 + 5, session.result.score);
     same(48, traceAll(layout).size > 0 ? Math.max(...traceAll(layout).keys()) : 0, 'traceAll covers all 48 ports');
+});
+
+test('sizes: random-game atom choices follow the board, and keep a choice in range', () => {
+    same([3, 4, 5, 6, 7, 8], randomAtomChoices(8), 'the classic choices are unchanged');
+    same([2, 3, 4, 5], randomAtomChoices(6));
+    same(13, randomAtomChoices(15).length);
+    same(4, clampRandomAtoms(4, 8));
+    same(5, clampRandomAtoms(8, 6), 'too many for 6×6');
+    same(6, clampRandomAtoms(3, 15), 'too few for 15×15');
+    same(3, clampRandomAtoms(undefined, 8));
+    for (let n = 6; n <= 15; n++) check(randomAtomChoices(n).every((k) => k >= 1 && k <= maxAtoms(n)), `${n}: within maxAtoms`);
+});
+
+test('library: board size of a game, and the random-game board setting', () => {
+    const { boardSize } = libraryModule;
+    same(8, boardSize({ code: Layout.random(4).code }));
+    same(11, boardSize({ code: Layout.random(4, 11).code }));
+    const lib = new Library(null).load();
+    same(8, lib.settings.randomBoardSize, 'default 8×8');
 });
 
 // ----- looks (web only): detour themes, atom styles, tips -----
