@@ -33,7 +33,7 @@ Status: ☐ not started · ◐ in progress · ☑ done. Update the status and th
 | 1 | Quick wins: hint toast, detour symbol themes, atom styles, mark empty cells | S | ☑ |
 | 2 | Size foundation: `Geometry(n)` in JS + PHP, new code format, migration 004 (sizes **and** norm columns), fixtures per size, app callers filtered | L | ☑ |
 | 3 | Sizes in the UI: random game, editor, library, leaderboards, size badges | M | ☑ |
-| 4 | Solver: uniqueness check + M + norm (JS, `core/solver.js`); calibrate slack on the booklet; admin "compute missing norms" | L | ☐ |
+| 4 | Solver: uniqueness check + M + norm (JS, `core/solver.js`); calibrate slack on the booklet; admin "compute missing norms" | L | ◐ (4a ☑) |
 | 5 | 5000 puzzles: `dev/make-puzzles.mjs` → `private/sql/puzzles.sql`; Puzzles page; stars per solve | M | ☐ |
 | 6 | Discovery reward | M | ☐ |
 | 7 | Rush mode (`rush_runs`, `rush_games`, API, view, leaderboards, badges) | L | ☐ |
@@ -146,6 +146,30 @@ back but the summary); 4b admin page and `POST /admin/games/norms`.
   Checked with Playwright (desktop 1400 and phone 390; a new user registered through Mailpit, since the test users'
   passwords change during the API tests; the CSP needs `bypassCSP: true` for `waitForFunction`).
   Next: phase 4a (solver).
+- Phase 4a (2026-12-18): done. New `core/solver.js` (no DOM; for the 4b Web Worker and the phase 5 maker):
+  `shotsOf(layout)` (distinct rays as clues `{ entry, exit }`, exit 0 = hit, a detour once), `countSolutions(size,
+  atoms, clues, { limit, maxNodes, differ })`, `isUnique`, `isFair(layout)`, `minimalRays(layout)` → `{ fair, rays
+  (= M), shots, allShots, average }`, `normFor(M)`, `difficultyFor(average, atoms)`, `computeNorm(layout)` /
+  `computeNormOfCode(code)` → `{ fair, normRays, norm, difficulty, version }` (the DB columns; nulls when not fair),
+  `SOLVER_VERSION` 1. Seeded by the game code (same layout, same result). The search sets cells lazily along the
+  clue rays, branches on the ray that needs an atom among the fewest cells, prunes when more rays with disjoint
+  cells need atoms than are left, and counts free cells with a binomial; greedy checks use `differ` (another
+  layout must give the dropped ray a different result) and a node budget (`CHECK_NODES` 200k: a check that runs
+  out keeps its shot, so M can only come out high). Orders 6–20 stop once they cannot beat the best.
+  `raytracer.js` notes that the solver has a copy of the ray rules. Tests in `dev/test-js.mjs` (brute force on
+  6×6, game 80, minimality, determinism, 10×10).
+  **Calibration** (`node server/dev/calibrate-norms.mjs`, ~10 s): 79/80 booklet games fair; **game 80 is not**
+  (C1 F1 F5 A8 E8 and F1 F5 A8 C8 E8 give the same rays; it keeps its booklet norm). M is 4 for 50 games (3–9),
+  while booklet norms run 8–18 and barely follow M (r = 0.23): best `NORM_SLACK` = **2.67** (mean error 2.7, 15/79
+  exact). The mean over random orders follows the booklet a little better (r = 0.38; slack 2.05 would give mean
+  error 2.24): not used, since M is the decided formula, but the option is there if norms feel off. Difficulty =
+  rays per atom of the mean of the first 5 orders, steps `[1.2, 1.35, 1.5]` (booklet quarters → 18/16/19/26);
+  rays per M alone was useless (1.0 for most games).
+  **Speed** (node, one core, per fair layout): 8×8 0.1–0.5 s (booklet: 9 s for 80), 10×10 (7 atoms) 3–7 s, 12×12
+  (10) ~25 s, 15×15 (6) 15–30 s, 15×15 (12) ~3.5 min. Unfair layouts are rejected in milliseconds. 4b: run it in
+  a Web Worker one game at a time with progress; big boards are slow. Phase 5: use `worker_threads` on every
+  core, and consider fewer atoms on 13×13–15×15 or more time.
+  Next: 4b (admin page and `POST /admin/games/norms`).
 
 ## Bringing it to the app later
 

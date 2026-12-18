@@ -372,5 +372,85 @@ test('looks: tips go round, defaults exist', () => {
     check(looks.DEFAULT_DETOUR_THEME in looks.DETOUR_THEMES, 'default detour theme');
 });
 
+// ----- solver (web only): fairness, M and the norm -----
+
+const solver = await core('solver.js');
+const rnd = solver.seededRandom(20261218);
+const pick = (list) => list[Math.floor(rnd() * list.length)];
+
+test('solver: counts the same layouts as trying every one (6×6, 3 atoms)', () => {
+    const g = geometry(6);
+    const all = [];
+    for (let a = 0; a < 36; a++) for (let b = a + 1; b < 36; b++) for (let c = b + 1; c < 36; c++) all.push([a, b, c]);
+    const layouts = all.map((cells) => Layout.from(cells.map(g.cellFromIndex), 6));
+    const rays = layouts.map((l) => g.allPorts().map((port) => solver.clueOf(trace(l, port)).exit));
+    for (let round = 0; round < 40; round++) {
+        const truth = Math.floor(rnd() * layouts.length);
+        const ports = g.allPorts().filter(() => rnd() < 0.2 + (round % 4) * 0.1);
+        const clues = ports.map((port) => ({ entry: port, exit: rays[truth][port - 1] }));
+        const fits = (i) => clues.every((c) => rays[i][c.entry - 1] === c.exit);
+        const expected = layouts.filter((_, i) => fits(i)).length;
+        same({ count: Math.min(expected, 50), complete: true }, (({ count, complete }) => ({ count, complete }))(
+            solver.countSolutions(6, 3, clues, { limit: 50 })), `round ${round}, ${clues.length} clues`);
+        // With `differ`: only layouts whose ray from that port ends elsewhere.
+        const port = pick(g.allPorts());
+        const differ = { entry: port, exit: rays[truth][port - 1] };
+        const others = layouts.filter((_, i) => fits(i) && rays[i][port - 1] !== differ.exit).length;
+        same(Math.min(others, 50), solver.countSolutions(6, 3, clues, { limit: 50, differ }).count, `round ${round} differ`);
+    }
+});
+
+test('solver: shots are the distinct rays, a detour once', () => {
+    const layout = Layout.parse('6RBAYD72Q2NBT'); // booklet game 1
+    const shots = solver.shotsOf(layout);
+    const detours = shots.filter((s) => s.exit > 0 && s.exit !== s.entry).length;
+    same(32, shots.length + detours, 'every port once');
+    same(1, solver.countSolutions(8, 4, shots).count, 'all shots leave one layout');
+});
+
+test('solver: booklet game 80 is not fair (C1 and C8 give the same rays)', () => {
+    const layout = Layout.parse('0MHKRFS5RJNWB');
+    const twin = Layout.from(['F1', 'F5', 'A8', 'C8', 'E8'].map(parseCell));
+    same(JSON.stringify(solver.shotsOf(layout)), JSON.stringify(solver.shotsOf(twin)), 'same rays');
+    same(false, solver.isFair(layout));
+    same({ fair: false, normRays: null, norm: null, difficulty: null, version: solver.SOLVER_VERSION }, solver.computeNorm(layout));
+});
+
+test('solver: M rays settle the layout, and none of them can be left out', () => {
+    for (const [code, size] of [['6RBAYD72Q2NBT', 8], ['1K4KX8643CJFQ', 8], [Layout.from([[1, 1], [4, 2], [2, 5]].map(([c, r]) => ({ col: c, row: r })), 6).code, 6]]) {
+        const layout = Layout.parse(code);
+        const result = solver.minimalRays(layout, { orders: 5 });
+        same(true, result.fair, `${code} fair`);
+        same(result.rays, result.shots.length);
+        check(result.rays < result.allShots && result.average >= result.rays, `${code}: M ${result.rays}, average ${result.average}`);
+        same(true, solver.isUnique(size, layout.count, result.shots), `${code}: M shots settle it`);
+        for (const shot of result.shots) {
+            same(false, solver.isUnique(size, layout.count, result.shots.filter((s) => s !== shot)), `${code}: without ${shot.entry}`);
+        }
+    }
+});
+
+test('solver: the norm is ceil(M × slack), the same every time, difficulty 1-4', () => {
+    const code = 'CN5WJAKGWM46G'; // booklet game 9
+    const a = solver.computeNormOfCode(code);
+    const b = solver.computeNormOfCode(code);
+    same(a, b, 'seeded by the code');
+    same(true, a.fair);
+    same(Math.ceil(a.normRays * solver.NORM_SLACK - 1e-9), a.norm);
+    check(a.difficulty >= 1 && a.difficulty <= 4, `difficulty ${a.difficulty}`);
+    same(solver.SOLVER_VERSION, a.version);
+    same(1, solver.difficultyFor(1, 1));
+    same(4, solver.difficultyFor(10, 1));
+    same([1, 2, 3, 4], [1.0, 1.3, 1.4, 1.6].map((v) => solver.difficultyFor(v * 4, 4)), 'steps');
+});
+
+test('solver: other board sizes (10×10, 4 atoms)', () => {
+    const g = geometry(10);
+    const layout = Layout.from(['B2', 'H3', 'D7', 'J9'].map(g.parseCell), 10);
+    const result = solver.computeNorm(layout, { orders: 3 });
+    same(true, result.fair);
+    check(result.normRays >= 2 && result.normRays < solver.shotsOf(layout).length, `M ${result.normRays}`);
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);

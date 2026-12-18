@@ -3,6 +3,7 @@
 //  - an atom diagonally ahead turns the ray 90° away from it; atoms diagonally ahead on both sides send it back;
 //  - an atom diagonally next to the entry cell reflects the ray before it enters (edge reflection);
 //  - a ray that leaves through its own entry port is a reflection; any other exit is a detour.
+// solver.js applies the same rules to partly known boards (moveRay, emptyRun): change it with these rules.
 import { reverse, step, turnLeft, turnRight } from './board.js';
 
 export const RayOutcome = Object.freeze({ Hit: 'Hit', Reflection: 'Reflection', Detour: 'Detour' });
