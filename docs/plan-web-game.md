@@ -33,7 +33,7 @@ Status: ☐ not started · ◐ in progress · ☑ done. Update the status and th
 | 1 | Quick wins: hint toast, detour symbol themes, atom styles, mark empty cells | S | ☑ |
 | 2 | Size foundation: `Geometry(n)` in JS + PHP, new code format, migration 004 (sizes **and** norm columns), fixtures per size, app callers filtered | L | ☑ |
 | 3 | Sizes in the UI: random game, editor, library, leaderboards, size badges | M | ☑ |
-| 4 | Solver: uniqueness check + M + norm (JS, `core/solver.js`); calibrate slack on the booklet; admin "compute missing norms" | L | ◐ (4a ☑) |
+| 4 | Solver: uniqueness check + M + norm (JS, `core/solver.js`); calibrate slack on the booklet; admin "compute missing norms" | L | ☑ |
 | 5 | 5000 puzzles: `dev/make-puzzles.mjs` → `private/sql/puzzles.sql`; Puzzles page; stars per solve | M | ☐ |
 | 6 | Discovery reward | M | ☐ |
 | 7 | Rush mode (`rush_runs`, `rush_games`, API, view, leaderboards, badges) | L | ☐ |
@@ -170,6 +170,26 @@ back but the summary); 4b admin page and `POST /admin/games/norms`.
   a Web Worker one game at a time with progress; big boards are slow. Phase 5: use `worker_threads` on every
   core, and consider fewer atoms on 13×13–15×15 or more time.
   Next: 4b (admin page and `POST /admin/games/norms`).
+- Phase 4b (2026-12-18): done. New `Admin/AdminNorms.php` (routes registered before `Admin`, so
+  `/admin/games/norms` is not read as a code): `GET /admin/games/norms` (counts per size: booklet, computed, by hand,
+  not fair, undecided, not checked; the "Compute missing norms" panel), `GET /admin/games/norms/missing?max=N&skip=…`
+  (JSON, 20 games with `norm_version IS NULL`, small boards first, `kept` = booklet/hand-set), `POST
+  /admin/games/norms` (JSON `{ mode: "missing" | "recompute", results: [computeNorm + code] }`, CSRF header; at most
+  20, or 1 for recompute; checks the code, M ≤ 4n ports, norm ≥ M, difficulty 1–4, no norm unless fair) and `POST
+  /admin/games/{code}/norm` (set by hand; empty removes a hand-set norm). "Not checked" = `norm_version IS NULL`, so
+  every result (also not fair, or undecided when out of nodes) marks the game checked. **Rules**: booklet and
+  hand-set norms are never replaced by the solver (fair, M, difficulty are still filled in), booklet norms cannot be
+  set by hand; "missing" only writes games still unchecked; "recompute" (game page button) may change or clear a
+  computed norm. Audit: `game.norms.compute` (a batch, every code), `game.norm.compute`, `game.norm.set`.
+  Browser: `js/norm-worker.js` (module Web Worker, one code per message) driven by `assets/admin.js` (batches of 20,
+  progress, log, Stop saves the finished part of the batch, failed codes skipped for the run). Games list: Board and
+  Norm columns (hover: `normTitle()` in `functions.php`), Puzzle filter, link to Norms; game page: Norm card.
+  Also fixed: the admin game page was a 500 since the web game commit (it required the deleted
+  `templates/site/_top.php`; now `templates/admin/_top.php`). Tests: admin API test (bad results, booklet kept,
+  missing never overwrites, recompute clears an unfair norm, by hand, audit). Checked with Playwright in the dev stack
+  with the real CSP: 80 booklet games in ~10 s (game 80 not fair), a 10×10 with 7 atoms in under a second.
+  **Production:** open Games → Norms and press Start once after deploying (booklet games get fair, M, difficulty).
+  Next: phase 5 (5000 puzzles).
 
 ## Bringing it to the app later
 

@@ -58,6 +58,31 @@ function duration(int $ms): string
         : sprintf('%d:%02d', intdiv($s, 60), $s % 60);
 }
 
+/**
+ * A game's norm in words for the admin: where it came from, M, the difficulty and whether the layout is fair.
+ * @param array<string, mixed> $game a games row
+ */
+function normTitle(array $game): string
+{
+    $fair = match ($game['fair'] === null ? null : (int)$game['fair']) {
+        1 => 'fair', 0 => 'not fair (more than one layout fits all rays)', default => 'fairness not known',
+    };
+    if ($game['norm_version'] === null && $game['norm_source'] !== 'manual') {
+        $fair = 'not checked by the solver yet';
+    }
+    $parts = [$game['norm'] === null ? 'No norm' : "Norm {$game['norm']} (" . ($game['norm_source'] ?? '?') . ')', $fair];
+    if ($game['norm_rays'] !== null) {
+        $parts[] = "M {$game['norm_rays']}";
+    }
+    if ($game['difficulty'] !== null) {
+        $parts[] = "difficulty {$game['difficulty']} of 4";
+    }
+    if ($game['norm_version'] !== null) {
+        $parts[] = "solver {$game['norm_version']}";
+    }
+    return implode(' · ', $parts);
+}
+
 /** A DATETIME value as a short local-looking date for pages (shown in UTC). */
 function shortDate(?string $dbTime): string
 {

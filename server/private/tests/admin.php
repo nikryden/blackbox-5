@@ -1,11 +1,12 @@
 <?php
-// Admin tests: users (statistics, pause, ban, remove), linking old players, settings (site, e-mail, database)
-// and the audit log (filters, export, removing old entries). Runs after the user API tests.
+// Admin tests: users (statistics, pause, ban, remove), linking old players, settings (site, e-mail, database),
+// the audit log (filters, export, removing old entries) and norms. Runs after the user API tests.
 declare(strict_types=1);
 
 namespace BlackBox\Server\Tests;
 
 use BlackBox\Server\Db;
+use BlackBox\Server\Game\Layout;
 use BlackBox\Server\Security\Totp;
 
 function runAdminTests(string $base, Db $db, Browser $admin, string $adminPassword, string $secret): void
@@ -158,5 +159,83 @@ function runAdminTests(string $base, Db $db, Browser $admin, string $adminPasswo
         same(303, $status);
         same(null, $db->value('SELECT id FROM users WHERE id = ?', [$dave]));
         check((int)$db->value("SELECT COUNT(*) FROM games WHERE name = 'Web game' AND created_by IS NULL") === 1, 'their game stays without creator');
+    });
+
+    test('norms: list the missing ones, store results, keep booklet and hand-set norms', function () use ($admin, $db) {
+        $booklet = Layout::fromCells([[2, 1], [5, 3], [1, 6]])->code();
+        $sized = Layout::fromCells([[0, 0], [9, 9], [4, 5], [7, 2]], 10)->code();
+        $db->run("INSERT INTO games (code, name, type, size, atoms, norm, norm_source, norm_at, created_at, updated_at)
+                  VALUES (?, 'Game 99 - Norm 12', 'Created', 8, 3, 12, 'booklet', NOW(3), NOW(3), NOW(3))", [$booklet]);
+        $db->run("INSERT INTO games (code, name, type, size, atoms, created_at, updated_at) VALUES (?, 'Norm test', 'Random', 10, 4, NOW(3), NOW(3))", [$sized]);
+        $fair = fn(string $code, int $m, int $norm, int $difficulty = 2) => ['code' => $code, 'fair' => true, 'normRays' => $m, 'norm' => $norm, 'difficulty' => $difficulty, 'version' => 1];
+        $store = function (array $body, bool $csrf = true) use ($admin): array {
+            [, $page] = $admin->get('/admin/games/norms');
+            preg_match('/data-csrf="([^"]+)"/', $page, $m);
+            $headers = ['Content-Type: application/json'];
+            if ($csrf) {
+                $headers[] = 'X-CSRF-Token: ' . html_entity_decode($m[1] ?? '');
+            }
+            [$status, $data] = http('POST', $admin->base . '/admin/games/norms', $headers, json_encode($body), $admin->jar);
+            return [$status, $data];
+        };
+        $row = fn(string $code) => $db->one('SELECT norm, norm_rays, difficulty, fair, norm_source, norm_version FROM games WHERE code = ?', [$code]);
+
+        [$status, $page] = $admin->get('/admin/games/norms');
+        same(200, $status);
+        check(str_contains($page, 'Compute missing norms') && str_contains($page, 'norm-worker.js'), 'page with the solver panel');
+        [$status, $list] = http('GET', $admin->base . '/admin/games/norms/missing?max=8', [], '', $admin->jar);
+        same(200, $status);
+        $codes = array_column($list['games'], 'code');
+        check(in_array($booklet, $codes, true) || $list['left'] > count($codes), 'booklet game not checked yet');
+        check(!in_array($sized, $codes, true), 'max=8 leaves out 10x10');
+        foreach ($list['games'] as $g) {
+            check($g['size'] <= 8, 'only boards up to 8x8');
+        }
+
+        same(400, $store(['mode' => 'missing', 'results' => [$fair($sized, 4, 11)]], csrf: false)[0], 'CSRF token required');
+        same(400, $store(['mode' => 'missing', 'results' => [$fair($sized, 12, 11)]])[0], 'norm below M');
+        same(400, $store(['mode' => 'missing', 'results' => [$fair($sized, 41, 120)]])[0], 'M over the 40 ports of 10x10');
+        same(400, $store(['mode' => 'missing', 'results' => [['norm' => 5] + $fair($sized, 4, 11, 2), ['code' => 'NOPE'] + $fair($sized, 4, 11)]])[0], 'unknown code');
+        same(400, $store(['mode' => 'missing', 'results' => [['code' => $sized, 'fair' => false, 'normRays' => 4, 'norm' => null, 'difficulty' => null, 'version' => 1]]])[0], 'no norm without fair');
+        same(400, $store(['mode' => 'recompute', 'results' => [$fair($sized, 4, 11), $fair($booklet, 4, 11)]])[0], 'recompute takes one game');
+        same(null, $row($sized)['norm_version'], 'nothing stored by bad requests');
+
+        [$status, $data] = $store(['mode' => 'missing', 'results' => [$fair($sized, 4, 11, 3), $fair($booklet, 3, 9, 1)]]);
+        same(200, $status, json_encode($data));
+        same(['saved' => 2, 'skipped' => 0], $data);
+        same(['norm' => 11, 'norm_rays' => 4, 'difficulty' => 3, 'fair' => 1, 'norm_source' => 'computed', 'norm_version' => 1], array_map(fn($v) => is_numeric($v) ? (int)$v : $v, $row($sized)));
+        same(12, (int)$row($booklet)['norm'], 'the booklet norm stays');
+        same('booklet', $row($booklet)['norm_source']);
+        same(3, (int)$row($booklet)['norm_rays'], 'but M is filled in');
+        same(['saved' => 0, 'skipped' => 1], $store(['mode' => 'missing', 'results' => [$fair($sized, 5, 14)]])[1], '"missing" never replaces a norm');
+        same(11, (int)$row($sized)['norm']);
+        $details = (string)$db->value("SELECT details FROM audit_log WHERE action = 'game.norms.compute' ORDER BY id DESC LIMIT 1");
+        check(str_contains($details, "$sized=11") && str_contains($details, "$booklet M3 (booklet norm kept)"), "batch audited: $details");
+
+        same(['saved' => 1, 'skipped' => 0], $store(['mode' => 'recompute', 'results' => [['code' => $sized, 'fair' => false, 'normRays' => null, 'norm' => null, 'difficulty' => null, 'version' => 1]]])[1]);
+        same(['norm' => null, 'fair' => 0, 'norm_source' => null], array_intersect_key(array_map(fn($v) => is_numeric($v) ? (int)$v : $v, $row($sized)), ['norm' => 1, 'fair' => 1, 'norm_source' => 1]), 'not fair: the computed norm goes');
+        check(str_contains((string)$db->value("SELECT details FROM audit_log WHERE action = 'game.norm.compute' AND target = ? ORDER BY id DESC LIMIT 1", [$sized]), 'not fair'), 'recompute audited');
+
+        [$status, $page] = $admin->get("/admin/games/$sized");
+        same(200, $status, strip_tags(substr($page, 0, 3000)));
+        $admin->post("/admin/games/$sized/norm", ['norm' => '15'], csrfFrom: "/admin/games/$sized");
+        same(['norm' => 15, 'norm_source' => 'manual'], array_intersect_key(array_map(fn($v) => is_numeric($v) ? (int)$v : $v, $row($sized)), ['norm' => 1, 'norm_source' => 1]), 'set by hand');
+        $store(['mode' => 'recompute', 'results' => [$fair($sized, 4, 11)]]);
+        same(15, (int)$row($sized)['norm'], 'computing keeps a hand-set norm');
+        same(1, (int)$row($sized)['fair']);
+        [, $page] = $admin->post("/admin/games/$sized/norm", ['norm' => '0'], csrfFrom: "/admin/games/$sized");
+        same(15, (int)$row($sized)['norm'], 'norm 0 refused');
+        $admin->post("/admin/games/$sized/norm", ['norm' => ''], csrfFrom: "/admin/games/$sized");
+        same(null, $row($sized)['norm'], 'empty removes the hand-set norm');
+        $admin->post("/admin/games/$booklet/norm", ['norm' => '5'], csrfFrom: "/admin/games/$booklet");
+        same(12, (int)$row($booklet)['norm'], 'booklet norms cannot be set by hand');
+        same(2, (int)$db->value("SELECT COUNT(*) FROM audit_log WHERE action = 'game.norm.set' AND target = ?", [$sized]), 'hand-set norms audited');
+
+        [$status, $page] = $admin->get("/admin/games/$sized");
+        same(200, $status);
+        check(str_contains($page, 'data-norm-one') && str_contains($page, 'Set by hand'), 'game page has the norm card');
+        [, $page] = $admin->get('/admin/games?q=Norm+test');
+        check(str_contains($page, '10×10'), 'games list shows the board');
+        $db->run('DELETE FROM games WHERE code IN (?, ?)', [$booklet, $sized]);
     });
 }
