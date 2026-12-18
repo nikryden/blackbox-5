@@ -1,6 +1,7 @@
-// The board as drawn by src/BlackBox/Themes/Board.xaml and ViewModels/BoardItems.cs: a 10x10 grid with
-// numbered ports on the rim and the 8x8 box of cells inside. Cell states: '', guess, atom, correct, wrong, missed.
-import { SIZE, cell, cellIndex, cellName, portFromOutside } from './core/board.js';
+// The board as drawn by src/BlackBox/Themes/Board.xaml and ViewModels/BoardItems.cs: an (n+2)x(n+2) grid with
+// numbered ports on the rim and the n×n box of cells inside (8×8 in the app; 6..15 on the web, docs/plan-web-game.md).
+// Cell states: '', guess, atom, correct, wrong, missed.
+import { SIZE, cell, geometry } from './core/board.js';
 import { MarkerKind } from './core/session.js';
 import { DEFAULT_ATOM_STYLE, DEFAULT_DETOUR_THEME, detourSymbol, rainbowHue } from './looks.js';
 import { h } from './ui.js';
@@ -31,19 +32,23 @@ export function detourLabel(label, n, theme = detourTheme) {
     return symbol.name;
 }
 
+/** Boards from this size up get a compact rim on narrow screens (app.css, `.board.large`). */
+export const LARGE_BOARD = 10;
+
 /**
- * onMark (optional): right-click on a cell, to mark it as empty (web only).
- * @param {{ onFire?: (port: number) => void, onCell?: (c: {col:number,row:number}) => void, onMark?: (c: {col:number,row:number}) => void }} handlers
+ * size: the board is size×size (6..15, default 8). onMark (optional): right-click on a cell, to mark it as empty (web only).
+ * @param {{ size?: number, onFire?: (port: number) => void, onCell?: (c: {col:number,row:number}) => void, onMark?: (c: {col:number,row:number}) => void }} handlers
  */
-export function createBoard({ onFire = () => {}, onCell = () => {}, onMark = null } = {}) {
+export function createBoard({ size = SIZE, onFire = () => {}, onCell = () => {}, onMark = null } = {}) {
+    const { cellIndex, cellName, portFromOutside } = geometry(size);
     const ports = new Map();
     const cells = new Map();
-    const grid = h('div.board-grid', { role: 'grid', 'aria-label': 'Black box' });
+    const grid = h('div.board-grid', { role: 'grid', 'aria-label': `Black box, ${size} by ${size}` });
 
-    for (let row = -1; row <= SIZE; row++) {
-        for (let col = -1; col <= SIZE; col++) {
-            const rimRow = row === -1 || row === SIZE;
-            const rimCol = col === -1 || col === SIZE;
+    for (let row = -1; row <= size; row++) {
+        for (let col = -1; col <= size; col++) {
+            const rimRow = row === -1 || row === size;
+            const rimCol = col === -1 || col === size;
             if (rimRow && rimCol) {
                 grid.append(h('div.corner', { 'aria-hidden': 'true' }));
             } else if (rimRow || rimCol) {
@@ -73,9 +78,12 @@ export function createBoard({ onFire = () => {}, onCell = () => {}, onMark = nul
     }
 
     const el = h('div.board', h('div.board-box', grid));
+    el.style.setProperty('--n', String(size));
+    el.classList.toggle('large', size >= LARGE_BOARD);
 
     return {
         el,
+        size,
 
         /** Shows markers (Map port -> {kind, detourNumber}); ports without one are cleared. */
         showMarkers(markers) {

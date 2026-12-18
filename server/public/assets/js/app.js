@@ -66,7 +66,7 @@ const routes = [
         pending = null;
         return gamePage(app, layout, game, timeLimitMs);
     }],
-    [/^\/play\/([A-Za-z0-9-]{13,20})$/, (code) => {
+    [/^\/play\/([A-Za-z0-9-]{13,28})$/, (code) => {
         // A shared link: add the code to the library and play it.
         const layout = Layout.tryParse(code);
         if (!layout) return null;

@@ -1,7 +1,6 @@
 // Plays one game (GameViewModel / GameView.xaml). When the game ends, the play is recorded in the library
 // (random games are saved then) and, when signed in, sent to the online service.
 import { SoundEffect } from '../audio/catalog.js';
-import { cellIndex } from '../core/board.js';
 import { Layout } from '../core/layout.js';
 import { RayOutcome } from '../core/raytracer.js';
 import { GameOutcome, GameSession } from '../core/session.js';
@@ -49,6 +48,8 @@ export function gamePage(app, layout, game, timeLimitMs) {
     const { library, sounds, online } = app;
     const settings = library.settings;
     const session = new GameSession(layout, timeLimitMs);
+    const { cellIndex, portCount } = layout.geometry;
+    const cellCount = layout.size * layout.size;
     const player = library.currentPlayer;
     let latest = null;
     let lastTickSecond = -1;
@@ -66,7 +67,7 @@ export function gamePage(app, layout, game, timeLimitMs) {
     }
 
     // ----- board -----
-    const board = createBoard({ onFire: fire, onCell: toggleGuess, onMark: toggleMark });
+    const board = createBoard({ size: layout.size, onFire: fire, onCell: toggleGuess, onMark: toggleMark });
     /** Cells the player marked as empty (notes only: not scored, not sent anywhere). Web only. */
     const marks = new Set();
     let markMode = false;
@@ -180,12 +181,12 @@ export function gamePage(app, layout, game, timeLimitMs) {
     function refresh() {
         board.showMarkers(session.markers);
         const full = session.guesses.size >= layout.count;
-        for (let i = 0; i < 64; i++) {
+        for (let i = 0; i < cellCount; i++) {
             const guessed = session.guesses.has(i);
             board.setCell(i, guessed ? 'guess' : '', !session.isOver, !guessed && full && !markMode);
             board.setMark(i, marks.has(i));
         }
-        for (let port = 1; port <= 32; port++) board.setPortEnabled(port, session.canFire(port));
+        for (let port = 1; port <= portCount; port++) board.setPortEnabled(port, session.canFire(port));
         scoreValue.textContent = String(session.score);
         guessValue.textContent = `${session.guesses.size} / ${layout.count}`;
         checkButton.disabled = !session.canCheck;
@@ -240,7 +241,7 @@ export function gamePage(app, layout, game, timeLimitMs) {
 
         // Reveal the board.
         marks.clear();
-        for (let i = 0; i < 64; i++) {
+        for (let i = 0; i < cellCount; i++) {
             board.setMark(i, false);
             const state = result.correct.has(i) ? 'correct' : result.wrong.has(i) ? 'wrong' : result.missed.has(i) ? 'missed' : '';
             board.setCell(i, state, false);

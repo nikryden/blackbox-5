@@ -87,7 +87,7 @@ export function homePage(app) {
             button(app.isGuest ? '🔒 Play a code' : 'Play a code', async () => {
                 if (!app.requireAccount('Playing a game code')) return;
                 const code = await prompt('Play a game code', 'Enter a game code someone shared with you, for example K3M9-7TQ2-ZX4PA.', '',
-                    (text) => (Layout.tryParse(text) ? null : 'That is not a valid game code.'), 20);
+                    (text) => (Layout.tryParse(text) ? null : 'That is not a valid game code.'), 28);
                 if (!code) return;
                 const game = library.import(Layout.parse(code));
                 app.save();

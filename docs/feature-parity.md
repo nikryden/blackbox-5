@@ -88,6 +88,7 @@ What each BlackBox client can do. Keep this up to date when a feature changes in
 | Detour markers: Numbers, Shapes, Animals, Food, Space or Letters (same colour and symbol at both ends) | — | ✓ | *web only* for now; Settings → Look; lists in `js/looks.js` |
 | Atom style for your guesses: Classic, Sapphire, Amethyst, Ruby, Pearl, Graphite, Neon, Rainbow | — | ✓ | *web only* for now; Settings → Look. The reveal colours stay |
 | Phone-sized screens | — | ✓ | *web only* |
+| Board sizes 6×6 to 15×15 (sized game codes; the board scales, compact rim on phones) | — | ◐ | *web only* ([plan-web-game.md](plan-web-game.md)); the app sees only 8×8 games. Web: sized games play from a shared link; random games, the editor and the library get sizes in phase 3 |
 | Front page that presents the game (`/`): rules, reward badges, the new start page, "guest or free account" and sign-up buttons | — | ✓ | *web only*: the app opens on its menu |
 
 ## Web-only plan

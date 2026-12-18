@@ -31,7 +31,7 @@ Status: ☐ not started · ◐ in progress · ☑ done. Update the status and th
 | # | Phase | Size | Status |
 |---|---|---|---|
 | 1 | Quick wins: hint toast, detour symbol themes, atom styles, mark empty cells | S | ☑ |
-| 2 | Size foundation: `Geometry(n)` in JS + PHP, new code format, migration 004 (sizes **and** norm columns), fixtures per size, app callers filtered | L | ◐ 2a ☑ 2b ☑ |
+| 2 | Size foundation: `Geometry(n)` in JS + PHP, new code format, migration 004 (sizes **and** norm columns), fixtures per size, app callers filtered | L | ☑ |
 | 3 | Sizes in the UI: random game, editor, library, leaderboards, size badges | M | ☐ |
 | 4 | Solver: uniqueness check + M + norm (JS, `core/solver.js`); calibrate slack on the booklet; admin "compute missing norms" | L | ☐ |
 | 5 | 5000 puzzles: `dev/make-puzzles.mjs` → `private/sql/puzzles.sql`; Puzzles page; stars per solve | M | ☐ |
@@ -120,6 +120,19 @@ back but the summary); 4b admin page and `POST /admin/games/norms`.
   fixtures-sizes.json codes and rays, bad codes, 10×10 scoring) and an API test (sized game + puzzle seen by the
   web, hidden from apps). The dev DB was upgraded to v4 by hand (the admin button does it on a real site).
   Next: 2c (board view and CSS for any size).
+- Phase 2c (2026-12-18): done. `board-view.js`: `createBoard({ size, ... })` (default 8) builds the (n+2)² grid from
+  `geometry(size)`, sets `--n` on `.board` and class `large` from 10×10 up (`LARGE_BOARD`); the board object has
+  `size`. `app.css`: tracks `var(--rim-fr) repeat(var(--n), 1fr) var(--rim-fr)`; every cell/port size is
+  `N × var(--u)`, where `--u` is 1cqw on 8×8 (so the classic board is unchanged); port labels have a pixel floor
+  (8px). Compact rim: container query (board < 520px) on `.board.large` → rim 0.7 of a cell, ports drawn as pills;
+  the play page loses its side padding on phones for large boards. Game page: board, cell and port loops use
+  `layout.geometry`. Also: `/play/<code>` accepts up to 28 characters and the "game code" prompts 28 (sized codes
+  are 22 + dashes); `library.validateLayout` uses `maxAtoms(layout.size)`. Editor, guide and home demo stay 8×8
+  (editor sizes: phase 3). Checked with Playwright in the dev stack: 6, 8, 10, 15 on desktop (1400) and phone (390),
+  rays, guess and marks; 15×15 on a phone gives 21px cells. Dev note: in WSL, run the stack and Playwright in **one**
+  `wsl` call (the distro stops between calls and the containers exit), and use `--network host` +
+  `http://localhost:8088` (the `web` alias did not resolve from the Playwright container).
+  Next: phase 3 (sizes in the UI).
 
 ## Bringing it to the app later
 

@@ -1,6 +1,6 @@
 // Port of src/BlackBox.Core/Library/GameLibrary.cs and SavedGame.cs: every saved game with its play history,
 // and the settings, kept in the browser (localStorage). Guests have one library; each signed-in user has their own.
-import { Layout, MAX_ATOMS, MIN_ATOMS } from './core/layout.js';
+import { Layout, MIN_ATOMS, maxAtoms } from './core/layout.js';
 
 export const GameOrigin = Object.freeze({ Created: 'Created', Random: 'Random', Imported: 'Imported', Legacy: 'Legacy', Online: 'Online' });
 export const MAX_PLAYER_NAME = 40;
@@ -155,7 +155,7 @@ export class Library {
     /** An error message if this layout can't be saved as a new game, or null when it can. */
     validateLayout(layout, except = null) {
         if (layout.count < MIN_ATOMS) return 'Place at least one atom.';
-        if (layout.count > MAX_ATOMS) return `Use at most ${MAX_ATOMS} atoms.`;
+        if (layout.count > maxAtoms(layout.size)) return `Use at most ${maxAtoms(layout.size)} atoms.`;
         const existing = this.findByLayout(layout);
         if (existing && existing !== except) return `This layout is already saved as "${existing.name}".`;
         return null;

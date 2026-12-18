@@ -217,7 +217,7 @@ export function libraryPage(app, selectGame) {
 
     async function importCode() {
         const code = await prompt('Add a game code', 'Enter a game code someone shared with you:', '',
-            (t) => (Layout.tryParse(t) ? null : 'That is not a valid game code.'), 20);
+            (t) => (Layout.tryParse(t) ? null : 'That is not a valid game code.'), 28);
         if (!code) return;
         const layout = Layout.parse(code);
         const existing = library.findByLayout(layout);
