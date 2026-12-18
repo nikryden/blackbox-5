@@ -2,16 +2,40 @@
 // numbered ports on the rim and the 8x8 box of cells inside. Cell states: '', guess, atom, correct, wrong, missed.
 import { SIZE, cell, cellIndex, cellName, portFromOutside } from './core/board.js';
 import { MarkerKind } from './core/session.js';
+import { DEFAULT_ATOM_STYLE, DEFAULT_DETOUR_THEME, detourSymbol, rainbowHue } from './looks.js';
 import { h } from './ui.js';
 
 /** Detour colours, by detour number (DetourPalette in Board.xaml). */
 export const DETOUR_COLORS = ['#4c8dff', '#b37feb', '#2ec4b6', '#ff8a3d', '#e86bb8', '#8bd346', '#5cc8f0', '#d9c34a', '#9e8cff', '#f0716b'];
 export const detourColor = (n) => DETOUR_COLORS[((n > 0 ? n : 1) - 1) % DETOUR_COLORS.length];
 
+let detourTheme = DEFAULT_DETOUR_THEME;
+
+/** Applies the player's look settings (atom style on <html>, detour theme for boards drawn from now on). Web only. */
+export function applyLooks(settings) {
+    detourTheme = settings.detourTheme ?? DEFAULT_DETOUR_THEME;
+    document.documentElement.dataset.atom = settings.atomStyle ?? DEFAULT_ATOM_STYLE;
+}
+
+/** The detour marker drawn inside a port label (also used by the settings preview). */
+export function detourLabel(label, n, theme = detourTheme) {
+    const symbol = detourSymbol(theme, n);
+    label.classList.toggle('symbol', symbol.kind !== 'number');
+    if (symbol.kind === 'shape') {
+        const shape = h('span.shape');
+        shape.style.clipPath = symbol.value;
+        label.replaceChildren(shape);
+    } else {
+        label.replaceChildren(symbol.value);
+    }
+    return symbol.name;
+}
+
 /**
- * @param {{ onFire?: (port: number) => void, onCell?: (c: {col:number,row:number}) => void }} handlers
+ * onMark (optional): right-click on a cell, to mark it as empty (web only).
+ * @param {{ onFire?: (port: number) => void, onCell?: (c: {col:number,row:number}) => void, onMark?: (c: {col:number,row:number}) => void }} handlers
  */
-export function createBoard({ onFire = () => {}, onCell = () => {} } = {}) {
+export function createBoard({ onFire = () => {}, onCell = () => {}, onMark = null } = {}) {
     const ports = new Map();
     const cells = new Map();
     const grid = h('div.board-grid', { role: 'grid', 'aria-label': 'Black box' });
@@ -34,6 +58,14 @@ export function createBoard({ onFire = () => {}, onCell = () => {} } = {}) {
                 const el = h('button.cell', { type: 'button', 'aria-label': `Cell ${cellName(c)}`, title: cellName(c) },
                     h('span.atom'), h('span.ring'), h('span.cross'));
                 el.addEventListener('click', () => !el.disabled && onCell(c));
+                if (onMark) {
+                    el.addEventListener('contextmenu', (e) => {
+                        e.preventDefault();
+                        if (!el.disabled) onMark(c);
+                    });
+                }
+                // Rainbow atom style: a colour per cell, spread so neighbours differ.
+                el.style.setProperty('--hue', String(rainbowHue(c.col, c.row)));
                 cells.set(cellIndex(c), el);
                 grid.append(el);
             }
@@ -56,6 +88,7 @@ export function createBoard({ onFire = () => {}, onCell = () => {} } = {}) {
                 const label = port.querySelector('.label');
                 port.classList.remove('hit', 'reflection', 'detour');
                 port.style.removeProperty('--detour');
+                label.classList.remove('symbol');
                 if (!m) {
                     label.textContent = String(number);
                     port.title = `Port ${number}: click to fire a ray`;
@@ -71,8 +104,9 @@ export function createBoard({ onFire = () => {}, onCell = () => {} } = {}) {
                     const partner = (ends.get(m.detourNumber) ?? []).find((n) => n !== number) ?? 0;
                     port.classList.add('detour');
                     port.style.setProperty('--detour', detourColor(m.detourNumber));
-                    label.textContent = String(m.detourNumber);
-                    port.title = `Port ${number}: detour ${m.detourNumber} - the ray came out at port ${partner}`;
+                    const name = detourLabel(label, m.detourNumber);
+                    const which = name === String(m.detourNumber) ? name : `${m.detourNumber} (${name})`;
+                    port.title = `Port ${number}: detour ${which} - the ray came out at port ${partner}`;
                 }
             }
         },
@@ -96,11 +130,22 @@ export function createBoard({ onFire = () => {}, onCell = () => {} } = {}) {
             for (const [i, el] of cells) el.classList.toggle('path', on.has(i));
         },
 
-        /** @param {number} index cell index @param {''|'guess'|'atom'|'correct'|'wrong'|'missed'} state */
-        setCell(index, state, enabled = true) {
+        /**
+         * @param {number} index cell index @param {''|'guess'|'atom'|'correct'|'wrong'|'missed'} state
+         * @param {boolean} blocked enabled, but no guess can go here now (all atoms placed): no hover, plain cursor
+         */
+        setCell(index, state, enabled = true, blocked = false) {
             const el = cells.get(index);
             el.dataset.state = state;
             el.disabled = !enabled;
+            el.classList.toggle('blocked', enabled && blocked);
+        },
+
+        /** A cell the player marked as empty (a note only; web only). */
+        setMark(index, marked) {
+            const el = cells.get(index);
+            el.classList.toggle('marked', marked);
+            el.title = marked ? `${el.getAttribute('aria-label').slice(5)}: marked empty` : el.getAttribute('aria-label').slice(5);
         },
     };
 }

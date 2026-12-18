@@ -18,6 +18,11 @@ export function defaultSettings() {
         musicEnabled: true,
         musicVolume: 0.3,
         sounds: {},  // effect -> { source: "builtin:Name" | "file:name" | "none", volume }
+        // Web only (docs/plan-web-game.md): looks and tips.
+        detourTheme: 'numbers',
+        atomStyle: 'classic',
+        showTips: true,
+        tipIndex: -1,
     };
 }
 

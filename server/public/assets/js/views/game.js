@@ -7,13 +7,37 @@ import { RayOutcome } from '../core/raytracer.js';
 import { GameOutcome, GameSession } from '../core/session.js';
 import { GameOrigin, best, bestFor, topPlays } from '../library.js';
 import { createBoard } from '../board-view.js';
+import { TIMED_TIP, TIPS, nextTipIndex } from '../looks.js';
 import {
     ATOM_COUNTS, TIME_OPTIONS, atomsText, button, confirm, copyText, dateTime, duration, field, fill, h, icon, leaderList, leaderRow,
-    minutesToMs, originText, prompt, select, sortSwitch, timeLimitText,
+    minutesToMs, originText, prompt, select, sortSwitch, timeLimitText, toast,
 } from '../ui.js';
 
 const LOW_TIME_MS = 30000;
 const TICK_FROM_SECONDS = 10;
+let timedTipShown = false; // the timed-game tip once per visit
+
+/** The tip toast at the start of a game (web only): the next tip each time, or the timed-game tip first. */
+function showTip(app, timed) {
+    const s = app.library.settings;
+    if (s.showTips === false) return;
+    let text;
+    if (timed && !timedTipShown) {
+        timedTipShown = true;
+        text = TIMED_TIP;
+    } else {
+        s.tipIndex = nextTipIndex(s.tipIndex);
+        text = TIPS[s.tipIndex];
+        app.save();
+    }
+    toast(h('span', h('strong', 'Tip: '), text), {
+        ms: 15000,
+        actions: [
+            { label: 'Next tip', onClick: () => showTip(app, false) },
+            { label: "Don't show tips", onClick: () => { s.showTips = false; app.save(); toast('Tips are off. Turn them on again in Settings, under Look.'); } },
+        ],
+    });
+}
 
 /** After a wrong check, like GameViewModel.WrongCheckText: "2 atoms are in the wrong place: +10 points. Move them and check again." */
 export function wrongCheckText(check) {
@@ -42,7 +66,10 @@ export function gamePage(app, layout, game, timeLimitMs) {
     }
 
     // ----- board -----
-    const board = createBoard({ onFire: fire, onCell: toggleGuess });
+    const board = createBoard({ onFire: fire, onCell: toggleGuess, onMark: toggleMark });
+    /** Cells the player marked as empty (notes only: not scored, not sent anywhere). Web only. */
+    const marks = new Set();
+    let markMode = false;
 
     // ----- side panel -----
     const title = h('h1.page-title', game?.name ?? 'Random game');
@@ -59,10 +86,21 @@ export function gamePage(app, layout, game, timeLimitMs) {
         h('div', h('span.field-label', 'Guesses'), guessValue),
         h('div', h('span.field-label', timeLimitMs ? 'Time left' : 'Time'), clockValue));
 
+    const markToggle = h('button.toggle.mark-toggle', {
+        type: 'button', 'aria-pressed': 'false',
+        title: 'When on, clicking a cell marks it as empty instead of placing an atom. Right-click a cell does the same.',
+    }, '✕ Mark empty');
+    markToggle.addEventListener('click', () => {
+        markMode = !markMode;
+        markToggle.setAttribute('aria-pressed', String(markMode));
+        markToggle.classList.toggle('on', markMode);
+        refresh();
+    });
     const checkButton = button('Check answer', checkAnswer, 'accent big block');
     const checkMessage = h('p.warning-text.strong', { hidden: true, role: 'status' });
     const playing = h('div.mt16',
         h('p.muted', 'Click a number on the rim to fire a ray (1 point). Click cells to mark where you think the atoms are. When every atom is marked, check your answer: each atom in the wrong place costs 5 points and you play on.'),
+        h('div.row.mb8', markToggle, h('span.muted.small', 'Cross out cells you know are empty (or right-click them). Free.')),
         checkMessage,
         checkButton,
         button('Give up', async () => {
@@ -112,12 +150,31 @@ export function gamePage(app, layout, game, timeLimitMs) {
     }
 
     function toggleGuess(c) {
+        if (markMode) {
+            toggleMark(c);
+            return;
+        }
+        const i = cellIndex(c);
+        const hadMark = marks.has(i);
+        if (hadMark) marks.delete(i);
         if (session.toggleGuess(c)) {
             sounds.play(session.guesses.has(cellIndex(c)) ? SoundEffect.PlaceAtom : SoundEffect.RemoveAtom);
             refresh();
         } else {
+            if (hadMark) marks.add(i);
             tick();
         }
+    }
+
+    function toggleMark(c) {
+        const i = cellIndex(c);
+        if (session.isOver || session.guesses.has(i)) {
+            tick();
+            return;
+        }
+        if (marks.has(i)) marks.delete(i);
+        else marks.add(i);
+        refresh();
     }
 
     function refresh() {
@@ -125,7 +182,8 @@ export function gamePage(app, layout, game, timeLimitMs) {
         const full = session.guesses.size >= layout.count;
         for (let i = 0; i < 64; i++) {
             const guessed = session.guesses.has(i);
-            board.setCell(i, guessed ? 'guess' : '', !session.isOver && (guessed || !full));
+            board.setCell(i, guessed ? 'guess' : '', !session.isOver, !guessed && full && !markMode);
+            board.setMark(i, marks.has(i));
         }
         for (let port = 1; port <= 32; port++) board.setPortEnabled(port, session.canFire(port));
         scoreValue.textContent = String(session.score);
@@ -181,7 +239,9 @@ export function gamePage(app, layout, game, timeLimitMs) {
         else if (result.outcome === GameOutcome.TimedOut) sounds.play(SoundEffect.TimeUp);
 
         // Reveal the board.
+        marks.clear();
         for (let i = 0; i < 64; i++) {
+            board.setMark(i, false);
             const state = result.correct.has(i) ? 'correct' : result.wrong.has(i) ? 'wrong' : result.missed.has(i) ? 'missed' : '';
             board.setCell(i, state, false);
         }
@@ -319,6 +379,7 @@ export function gamePage(app, layout, game, timeLimitMs) {
 
     refresh();
     buildLeaderboard();
+    showTip(app, timeLimitMs !== null && timeLimitMs !== undefined);
 
     return {
         el,

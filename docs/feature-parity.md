@@ -21,6 +21,8 @@ What each BlackBox client can do. Keep this up to date when a feature changes in
 | New random game after the end: only after a random game | ✓ | ✓ | |
 | Play next game after the end: the next library game (not random ones, oldest first, going round) this player has not played, else not solved; never the same game | ✓ | ✓ | `GameLibrary.NextToPlay` and `Library.nextToPlay`, same tests in C# and JS |
 | Leaving a started game counts as giving up | ✓ | ✓ | Web: also when the tab is closed |
+| Mark cells as empty (right-click, or the "Mark empty" switch): notes only, not scored or sent | — | ✓ | *web only* for now ([plan](plan-web-game.md), phase 1) |
+| Tip toast when a game starts (next tip each time, the timed-game tip first; "Next tip", "Don't show tips"; setting in Look) | — | ✓ | *web only* for now; tips in `js/looks.js` |
 | Play a game code | ✓ | ✓ | Web also opens shared links `/play/<code>` |
 | Home page: hero with the main button (signed in: "Play a random game" from the library, not played or else not solved; guest: "Play now" = new random game), big Game library and Create a game buttons, Leaderboards and Play a code | ✓ | ✓ | `RandomToPlay` in C# and JS |
 | Home page: "Latest games": the 5 newest online games with their leader, click to play, Go to leaderboards; offline: the newest library games | ✓ | ✓ | `GET /api/v1/leaderboard/latest` |
@@ -83,8 +85,15 @@ What each BlackBox client can do. Keep this up to date when a feature changes in
 | Background music in random order during games, next track, Listen in settings | ✓ | ✓ | |
 | Dark theme, colours and sizes | ✓ | ✓ | `assets/app.css` uses the XAML brush names |
 | Toast messages | ✓ | ✓ | |
+| Detour markers: Numbers, Shapes, Animals, Food, Space or Letters (same colour and symbol at both ends) | — | ✓ | *web only* for now; Settings → Look; lists in `js/looks.js` |
+| Atom style for your guesses: Classic, Sapphire, Amethyst, Ruby, Pearl, Graphite, Neon, Rainbow | — | ✓ | *web only* for now; Settings → Look. The reveal colours stay |
 | Phone-sized screens | — | ✓ | *web only* |
 | Front page that presents the game (`/`): rules, reward badges, the new start page, "guest or free account" and sign-up buttons | — | ✓ | *web only*: the app opens on its menu |
+
+## Web-only plan
+
+[plan-web-game.md](plan-web-game.md) adds board sizes, puzzles with norms, discovery rewards and a rush mode to the web
+game only; its last section says what the app needs to get each of them later.
 
 ## Backlog
 

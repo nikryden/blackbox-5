@@ -146,13 +146,18 @@ export const isDialogOpen = () => dialogOpen !== null;
 // ----- toast: a short message at the top for 10 seconds -----
 
 let toastTimer = null;
-export function toast(message) {
+/**
+ * @param {string|Node} message
+ * @param {{ ms?: number, actions?: { label: string, onClick: () => void }[] }} options buttons close the toast first
+ */
+export function toast(message, { ms = 10000, actions = [] } = {}) {
     document.querySelector('.toast')?.remove();
     clearTimeout(toastTimer);
-    const el = h('div.toast', { role: 'status', 'aria-live': 'polite' }, h('span', message),
+    const el = h('div.toast', { role: 'status', 'aria-live': 'polite' }, h('span.toast-text', message),
+        actions.map((a) => button(a.label, () => { el.remove(); a.onClick(); }, 'link small toast-action')),
         button('✕', () => el.remove(), 'link', { 'aria-label': 'Close' }));
     document.body.append(el);
-    toastTimer = setTimeout(() => el.remove(), 10000);
+    toastTimer = setTimeout(() => el.remove(), ms);
 }
 
 export async function copyText(text) {

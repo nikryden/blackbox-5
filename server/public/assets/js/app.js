@@ -6,6 +6,7 @@ import { Layout } from './core/layout.js';
 import { Library } from './library.js';
 import { OnlineService } from './online.js';
 import { accountPrompt, confirm, h, icon, toast } from './ui.js';
+import { applyLooks } from './board-view.js';
 import { editorPage } from './views/editor.js';
 import { gamePage } from './views/game.js';
 import { guidePage } from './views/guide.js';
@@ -23,6 +24,7 @@ const user = boot.user; // { userId, username, playerId } or null
 const library = new Library(user ? `blackbox.library.user.${user.userId}` : 'blackbox.library.guest').load();
 if (user) library.useAccount(user.username);
 library.save();
+applyLooks(library.settings);
 
 const api = new Api(base, boot.csrf);
 const online = new OnlineService(api, library, user, toast);

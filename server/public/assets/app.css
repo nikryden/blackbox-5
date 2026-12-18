@@ -190,6 +190,9 @@ input[type="range"] { accent-color: var(--accent-button); width: 100%; }
 }
 .toast::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; }
 .toast .btn.link { padding: 0 8px; min-height: 26px; }
+.toast .toast-text { flex: 1 1 auto; }
+.toast .toast-action { white-space: nowrap; }
+@media (max-width: 600px) { .toast { flex-wrap: wrap; } .toast .toast-text { flex-basis: calc(100% - 30px); } }
 
 /* ----- tables (DataGrid) ----- */
 .table-wrap { background: var(--card); border: 1px solid var(--card-border); border-radius: var(--radius-control); overflow: auto; }
@@ -414,6 +417,8 @@ details.random-fold summary { cursor: pointer; margin: 0; list-style-position: i
 .toggle:hover { background: var(--flat); }
 .toggle:disabled { opacity: 0.35; cursor: default; }
 .toggle.off { opacity: 0.7; text-decoration: line-through; }
+.toggle.mark-toggle { border: 1px solid var(--flat-border); color: var(--text); }
+.toggle.mark-toggle.on { background: var(--accent-button); border-color: var(--accent-button); color: #fff; }
 .result-title { font-size: 26px; font-weight: 600; }
 .divider { border-top: 1px solid var(--card-border); margin-top: 14px; padding-top: 12px; }
 .divider p { margin: 0 0 6px; }
@@ -450,6 +455,25 @@ details.random-fold summary { cursor: pointer; margin: 0; list-style-position: i
 .cell[data-state="wrong"] .cross { display: block; }
 .cell[data-state="missed"] .atom { display: block; opacity: 0.85; background: radial-gradient(circle at 35% 30%, #fff0cc 0%, #f5b83d 45%, #7a5512 100%); }
 .cell[data-state="missed"] .ring { display: block; }
+/* Web only (docs/plan-web-game.md): cells marked empty, cells where no more atoms fit, atom styles. */
+.cell.blocked { cursor: default; }
+.cell.blocked:hover { background: var(--cell); }
+.cell.marked::after {
+    content: ""; position: absolute; inset: 2.9cqw; pointer-events: none; opacity: 0.75;
+    background: linear-gradient(45deg, transparent 43%, var(--port-text) 43% 57%, transparent 57%),
+                linear-gradient(-45deg, transparent 43%, var(--port-text) 43% 57%, transparent 57%);
+}
+:root[data-atom="sapphire"] .cell:is([data-state="guess"], [data-state="atom"]) .atom { background: radial-gradient(circle at 35% 30%, #d6e6ff 0%, #3f7bff 45%, #13306e 100%); }
+:root[data-atom="amethyst"] .cell:is([data-state="guess"], [data-state="atom"]) .atom { background: radial-gradient(circle at 35% 30%, #f0dcff 0%, #9b5de5 45%, #3e1a66 100%); }
+:root[data-atom="ruby"] .cell:is([data-state="guess"], [data-state="atom"]) .atom { background: radial-gradient(circle at 35% 30%, #ffd6dc 0%, #e0314b 45%, #6b0f1d 100%); }
+:root[data-atom="pearl"] .cell:is([data-state="guess"], [data-state="atom"]) .atom { background: radial-gradient(circle at 35% 30%, #ffffff 0%, #dfe3ea 45%, #7d8696 100%); }
+:root[data-atom="graphite"] .cell:is([data-state="guess"], [data-state="atom"]) .atom { background: radial-gradient(circle at 35% 30%, #d4d9e0 0%, #5b6472 45%, #181c22 100%); }
+:root[data-atom="neon"] .cell:is([data-state="guess"], [data-state="atom"]) .atom {
+    background: radial-gradient(circle at 35% 30%, #fff0fb 0%, #ff3fd1 45%, #7a0f66 100%); box-shadow: 0 0 1.6cqw #ff3fd1aa;
+}
+:root[data-atom="rainbow"] .cell:is([data-state="guess"], [data-state="atom"]) .atom {
+    background: radial-gradient(circle at 35% 30%, hsl(var(--hue) 100% 92%) 0%, hsl(var(--hue) 75% 55%) 45%, hsl(var(--hue) 70% 22%) 100%);
+}
 .port .disc {
     position: absolute; inset: 1.03cqw; border-radius: 50%; background: var(--port); border: 0.26cqw solid var(--port-stroke);
 }
@@ -458,6 +482,12 @@ details.random-fold summary { cursor: pointer; margin: 0; list-style-position: i
     font-size: 2.6cqw; font-weight: 600; color: var(--port-text);
 }
 .port:not(:disabled):hover .disc { border-color: var(--accent); }
+.port .label.symbol { font-size: 3.3cqw; font-weight: 400; line-height: 1; }
+.port .label .shape { display: block; width: 3.5cqw; height: 3.5cqw; background: #fff; }
+/* Settings, Look: one row of the board (5 atoms, 5 detours) at board scale. */
+.look-preview { container-type: inline-size; width: min(100%, 420px); margin-top: 12px; padding: 1.7cqw; background: var(--box); border: 1px solid var(--box-border); border-radius: 10px; }
+.look-preview .board-grid { grid-template-rows: none; grid-auto-rows: 9.66cqw; height: auto; }
+.look-preview .port { cursor: default; }
 .port:not(:disabled):hover .label { color: #fff; }
 .port.hit .disc { background: var(--hit); border-color: var(--hit); }
 .port.reflection .disc { background: var(--reflection); border-color: var(--reflection); }

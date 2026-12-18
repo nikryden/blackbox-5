@@ -223,5 +223,32 @@ test('guide: every ray step shows the outcome it explains', () => {
     same(GuideStepKind.Finish, GUIDE_STEPS.at(-1).kind);
 });
 
+// ----- looks (web only): detour themes, atom styles, tips -----
+const looks = await import(join(server, 'public/assets/js/looks.js'));
+const DETOUR_COLOR_COUNT = 10; // DETOUR_COLORS in board-view.js
+
+test('looks: every detour theme tells 30 detours apart (symbol + colour)', () => {
+    for (const [id, theme] of Object.entries(looks.DETOUR_THEMES)) {
+        const seen = new Set();
+        for (let n = 1; n <= 30; n++) {
+            const s = looks.detourSymbol(id, n);
+            check(s.value !== '' && s.name !== '', `${id} ${n}: empty symbol`);
+            seen.add(`${s.value}|${(n - 1) % DETOUR_COLOR_COUNT}`);
+        }
+        same(30, seen.size, `${id}: distinct markers`);
+        if (theme.kind === 'text') same(theme.symbols.length, new Set(theme.symbols.map(([v]) => v)).size, `${id}: no repeated symbols`);
+    }
+    same({ kind: 'number', value: '7', name: '7' }, looks.detourSymbol('numbers', 7));
+    same('7', looks.detourSymbol('no-such-theme', 7).value, 'unknown theme falls back to numbers');
+});
+
+test('looks: tips go round, defaults exist', () => {
+    same(0, looks.nextTipIndex(-1));
+    same(0, looks.nextTipIndex(looks.TIPS.length - 1));
+    same(1, looks.nextTipIndex(0));
+    check(looks.DEFAULT_ATOM_STYLE in looks.ATOM_STYLES, 'default atom style');
+    check(looks.DEFAULT_DETOUR_THEME in looks.DETOUR_THEMES, 'default detour theme');
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);
