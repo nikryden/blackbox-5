@@ -88,8 +88,11 @@ function plural(int $count, string $word): string
     return $count === 1 ? "1 $word" : "$count {$word}s";
 }
 
-/** "XXXXXXXXXXXXX" -> "XXXX-XXXX-XXXXX". */
+/** "XXXXXXXXXXXXX" -> "XXXX-XXXX-XXXXX"; a sized code (14+) -> "A8-K3M9-7TQ2-ZX4P-Q", like layout.js formatCode. */
 function displayCode(string $code): string
 {
-    return strlen($code) === 13 ? substr($code, 0, 4) . '-' . substr($code, 4, 4) . '-' . substr($code, 8) : $code;
+    if (strlen($code) === 13) {
+        return substr($code, 0, 4) . '-' . substr($code, 4, 4) . '-' . substr($code, 8);
+    }
+    return strlen($code) > 13 ? substr($code, 0, 2) . '-' . implode('-', str_split(substr($code, 2), 4)) : $code;
 }

@@ -31,7 +31,7 @@ Status: ☐ not started · ◐ in progress · ☑ done. Update the status and th
 | # | Phase | Size | Status |
 |---|---|---|---|
 | 1 | Quick wins: hint toast, detour symbol themes, atom styles, mark empty cells | S | ☑ |
-| 2 | Size foundation: `Geometry(n)` in JS + PHP, new code format, migration 004 (sizes **and** norm columns), fixtures per size, app callers filtered | L | ◐ 2a ☑ |
+| 2 | Size foundation: `Geometry(n)` in JS + PHP, new code format, migration 004 (sizes **and** norm columns), fixtures per size, app callers filtered | L | ◐ 2a ☑ 2b ☑ |
 | 3 | Sizes in the UI: random game, editor, library, leaderboards, size badges | M | ☐ |
 | 4 | Solver: uniqueness check + M + norm (JS, `core/solver.js`); calibrate slack on the booklet; admin "compute missing norms" | L | ☐ |
 | 5 | 5000 puzzles: `dev/make-puzzles.mjs` → `private/sql/puzzles.sql`; Puzzles page; stars per solve | M | ☐ |
@@ -104,6 +104,22 @@ back but the summary); 4b admin page and `POST /admin/games/norms`.
   n ≠ 8, 1 ≤ k ≤ maxAtoms(n), length = P+3, check matches and rank < C(n², k). PHP has no BigInt: 2b needs a small
   big-number helper (only +, −, compare, ×/÷ by small ints) since gmp/bcmath may be missing on one.com.
   Next: 2b (PHP + migration 004), then 2c (board view for any size).
+- Phase 2b (2026-12-18): done. New `Game/BigNat.php` (non-negative big numbers: add, sub, compare, ×/÷ small; no
+  gmp/bcmath). `Game/Layout.php`: any size 6..15 like `layout.js` (`fromCells($cells, $size)`, `size()`,
+  `isClassic()`, `maxAtoms($n)`, `isBoardSize`, `sizeOfCode`, `choose`, `MAX_ATOMS_ANY` 20, `MAX_CODE_LENGTH` 22;
+  `onBoard`/`parseCell` take a size, default 8). `RayTracer` and `Scorer` use `$layout->size()` (ports 1..4n,
+  cells up to "O15"). `displayCode()` groups sized codes like `formatCode`. U64.php unchanged.
+  Migration `004_sizes_and_norms.sql`: `games.code`/`scores.game_code` VARCHAR(24) (FK dropped and re-added),
+  type `Puzzle`, `games.size` (default 8) and the norm columns (`norm`, `norm_rays`, `difficulty`, `fair`,
+  `norm_source`, `norm_version`, `norm_at`), key `ix_games_size`; booklet norms copied from the names (80/80 in dev).
+  `booklet_games.sql` sets them too (needs migration 4 now). **Production: apply migration 4 from the admin
+  Settings page.** Api.php: `appFilter()` — signed app requests (X-BB-App) only see `size = 8` and Random/Created in
+  `/games`, `/sync` and `/leaderboard/latest`; `/leaderboard/latest` never lists puzzles; `/games?size=N` and
+  `type=Puzzle` filters; uploads store `size`; score limits use `4·MAX_SIZE` ports and `MAX_ATOMS_ANY` guesses (the
+  Scorer checks the board's own); game JSON adds `size`, `norm`, `difficulty`. Tests: unit (BigNat,
+  fixtures-sizes.json codes and rays, bad codes, 10×10 scoring) and an API test (sized game + puzzle seen by the
+  web, hidden from apps). The dev DB was upgraded to v4 by hand (the admin button does it on a real site).
+  Next: 2c (board view and CSS for any size).
 
 ## Bringing it to the app later
 

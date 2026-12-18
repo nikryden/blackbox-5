@@ -2,6 +2,7 @@
 -- Each game is named "Game x - Norm y"; the norm is the score to beat to finish the game.
 -- The comment after each row lists the atoms (A1 = top-left, letters are columns, numbers rows).
 -- Safe to run more than once: existing codes keep their row, only the name is updated.
+-- Needs migration 4 (norm columns): the norm is copied from the name, as that migration does.
 
 SET @now = UTC_TIMESTAMP(3);
 
@@ -87,3 +88,8 @@ INSERT INTO games (code, name, type, atoms, created_by, app_id, created_at, upda
     ('A1A1AXRY5ND1X', 'Game 79 - Norm 17', 'Created', 5, NULL, NULL, @now, @now),  -- H1 G2 C4 E7 D8
     ('0MHKRFS5RJNWB', 'Game 80 - Norm 17', 'Created', 5, NULL, NULL, @now, @now)  -- C1 F1 F5 A8 E8
 ON DUPLICATE KEY UPDATE name = VALUES(name), updated_at = VALUES(updated_at);
+
+UPDATE games
+SET norm = CAST(SUBSTRING_INDEX(name, 'Norm ', -1) AS UNSIGNED), norm_source = 'booklet', norm_at = @now
+WHERE created_by IS NULL AND app_id IS NULL AND size = 8 AND name REGEXP '^Game [0-9]+ - Norm [0-9]+$'
+    AND (norm_source IS NULL OR norm_source = 'booklet');

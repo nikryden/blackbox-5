@@ -194,6 +194,47 @@ function runUserApiTests(string $base, Db $db, array $fixtures): void
         same('carol', $board['items'][0]['playerName']);
     });
 
+    test('web: other board sizes and puzzles are played on the web; apps never see them', function () use ($web, $app, $db) {
+        $sized = json_decode((string)file_get_contents(__DIR__ . '/fixtures-sizes.json'), true)['layouts'];
+        $ten = array_values(array_filter($sized, fn($f) => $f['size'] === 10))[1];
+        [$status, $game] = $web->call('POST', '/games', ['code' => $ten['code'], 'name' => 'Big board', 'type' => 'Created']);
+        same(201, $status, json_encode($game));
+        same(10, $game['size']);
+        same(count($ten['atoms']), $game['atoms']);
+        same(null, $game['norm']);
+        same(substr($ten['code'], 0, 2) . '-', substr($game['displayCode'], 0, 3));
+        $score = ['scoreId' => TestApp::guid(), 'outcome' => 'Solved', 'rays' => [37], 'guesses' => $ten['atoms'], 'gameTimeMs' => 30000, 'timeLimitSeconds' => null];
+        [$status, $saved] = $web->call('POST', "/games/{$ten['code']}/scores", $score);
+        same(201, $status, json_encode($saved));
+        same(1, $saved['score']);
+        same(422, $web->call('POST', "/games/{$ten['code']}/scores", ['rays' => [41], 'scoreId' => TestApp::guid()] + $score)[0], 'port 41 on 10x10');
+
+        // An 8x8 puzzle (premade, web only).
+        $puzzle = \BlackBox\Server\Game\Layout::fromCells([[1, 0], [6, 2], [3, 5], [0, 7], [7, 6]])->code();
+        $db->run("INSERT INTO games (code, name, type, size, atoms, created_at, updated_at) VALUES (?, 'Puzzle test', 'Puzzle', 8, 5, NOW(3), NOW(3))", [$puzzle]);
+
+        same(1, $web->call('GET', '/games?size=10&q=' . urlencode('Big board'))[1]['total'], 'the web finds it');
+        same(1, $web->call('GET', '/games?type=Puzzle&q=' . urlencode('Puzzle test'))[1]['total'], 'the web finds puzzles');
+        same(0, $app->call('GET', '/games?size=10')[1]['total'], 'apps only get 8x8');
+        same(0, $app->call('GET', '/games?q=' . urlencode('Big board'))[1]['total']);
+        same(0, $app->call('GET', '/games?type=Puzzle')[1]['total'], 'apps get no puzzles');
+        $synced = [];
+        for ($page = 1; ; $page++) {
+            [, $body] = $app->call('GET', "/sync?pageSize=200&page=$page");
+            array_push($synced, ...array_column($body['items'], 'code'));
+            if ($page * 200 >= $body['total']) {
+                break;
+            }
+        }
+        check(!in_array($ten['code'], $synced, true) && !in_array($puzzle, $synced, true), 'app sync has neither');
+        check(array_filter($synced, fn($c) => strlen($c) !== 13) === [], 'app sync has only 13-character codes');
+        $latest = array_column($web->call('GET', '/leaderboard/latest?limit=20')[1]['items'], 'code');
+        check(in_array($ten['code'], $latest, true), 'the web front page shows the new 10x10 game');
+        check(!in_array($puzzle, $latest, true), 'puzzles are not "latest games"');
+        check(!in_array($ten['code'], array_column($app->call('GET', '/leaderboard/latest?limit=20')[1]['items'], 'code'), true), 'nor for apps');
+        $db->run('DELETE FROM games WHERE code IN (?, ?)', [$ten['code'], $puzzle]);
+    });
+
     test('only the creator renames a game, also across app and web', function () use ($web, $app, $play, $other, &$token, $bearer) {
         same(403, $web->call('PATCH', "/games/{$play['code']}", ['name' => 'Taken over'])[0]);
         [$status, $game] = $app->call('PATCH', "/games/{$play['code']}", ['name' => 'Carol renamed'], $bearer($token));
