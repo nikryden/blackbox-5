@@ -223,6 +223,108 @@ test('guide: every ray step shows the outcome it explains', () => {
     same(GuideStepKind.Finish, GUIDE_STEPS.at(-1).kind);
 });
 
+// ----- board sizes (web only): geometry, sized codes, rays -----
+const { geometry, MIN_SIZE, MAX_SIZE } = await core('board.js');
+const { maxAtoms, randomAtomRange } = await core('layout.js');
+const sizes = Array.from({ length: MAX_SIZE - MIN_SIZE + 1 }, (_, i) => MIN_SIZE + i);
+const sizedFixtures = JSON.parse(readFileSync(join(server, 'private/tests/fixtures-sizes.json'), 'utf8'));
+const rayText = (ray) => (ray.outcome === 'Hit' ? 'H' : ray.outcome === 'Reflection' ? 'R' : `D${ray.exit}`);
+
+test('sizes: ports go round every board and come back to themselves', () => {
+    for (const n of sizes) {
+        const g = geometry(n);
+        same(4 * n, g.allPorts().length, `${n}: ports`);
+        for (const p of g.allPorts()) {
+            same(p, g.portFromOutside(g.outside(p)), `${n}: port ${p}`);
+            check(g.contains(g.edgeCell(p)), `${n}: edge cell of ${p}`);
+        }
+        same([0, 0], [g.edgeCell(1).col, g.edgeCell(1).row], `${n}: port 1 is top-left, going down`);
+        const corner = g.cellName({ col: n - 1, row: n - 1 });
+        same({ col: n - 1, row: n - 1 }, g.parseCell(corner), `${n}: ${corner}`);
+        same(null, g.parseCell(`${String.fromCharCode(65 + n)}1`), `${n}: column past the board`);
+        same(null, g.parseCell(`A${n + 1}`), `${n}: row past the board`);
+    }
+    same({ col: 7, row: 7 }, parseCell('H8'));
+    same(null, parseCell('A08'));
+});
+
+test('sizes: on an empty board every ray goes straight across', () => {
+    for (const n of sizes) {
+        const g = geometry(n);
+        const empty = Layout.emptyOf(n);
+        for (let p = 1; p <= n; p++) same(`D${3 * n + 1 - p}`, rayText(trace(empty, p)), `${n}: left port ${p}`);
+        for (let p = n + 1; p <= 2 * n; p++) same(`D${5 * n + 1 - p}`, rayText(trace(empty, p)), `${n}: bottom port ${p}`);
+        same(n, trace(empty, 1).path.length, `${n}: path length`);
+        check(g.allPorts().every((p) => trace(empty, p).outcome === 'Detour'), `${n}: all detours`);
+    }
+});
+
+test('sizes: a detour from a to b runs back from b to a', () => {
+    for (const f of sizedFixtures.layouts) {
+        const layout = Layout.parse(f.code);
+        for (const p of layout.geometry.allPorts()) {
+            const ray = trace(layout, p);
+            if (ray.outcome === 'Detour') same(p, trace(layout, ray.exit).exit, `${f.size}: ${p} -> ${ray.exit}`);
+        }
+    }
+});
+
+test('sizes: codes and rays match fixtures-sizes.json (PHP checks the same file)', () => {
+    check(sizedFixtures.layouts.length >= 30, 'enough sized fixtures');
+    for (const f of sizedFixtures.layouts) {
+        const g = geometry(f.size);
+        const layout = Layout.from(f.atoms.map(g.parseCell), f.size);
+        same(f.code, layout.code, `${f.size}: code of ${f.atoms.join(' ')}`);
+        check(Layout.parse(f.code).equals(layout), `${f.code} parses back`);
+        same(f.rays, g.allPorts().map((p) => rayText(trace(layout, p))).join(' '), `${f.code}: rays`);
+    }
+});
+
+test('sizes: codes round-trip, are 14+ characters and reject typos', () => {
+    for (const n of sizes.filter((s) => s !== 8)) {
+        const g = geometry(n);
+        const all = [...g.allCells()];
+        for (let k = 1; k <= maxAtoms(n); k++) {
+            for (const layout of [Layout.random(k, n), Layout.from(all.slice(0, k), n), Layout.from(all.slice(-k), n)]) {
+                const code = layout.code;
+                check(code.length >= 14, `${n}/${k}: ${code} is long enough`);
+                same(n, Layout.sizeOfCode(code), `${code}: size`);
+                check(Layout.parse(code).equals(layout), `${code} round-trips`);
+                check(Layout.parse(layout.displayCode.toLowerCase()).equals(layout), `${layout.displayCode} parses`);
+                for (const i of [0, 1, 5, code.length - 1]) {
+                    const wrong = code.slice(0, i) + (code[i] === 'X' ? 'Y' : 'X') + code.slice(i + 1);
+                    const parsed = Layout.tryParse(wrong);
+                    check(parsed === null || !parsed.equals(layout), `${code}: typo at ${i} is caught`);
+                }
+            }
+        }
+        check(Layout.tryParse(Layout.random(1, n).code.slice(0, -1)) === null, `${n}: a short code is rejected`);
+    }
+    same(13, Layout.random(5).code.length, '8×8 codes stay 13 characters');
+    same(8, Layout.sizeOfCode(Layout.random(5).code));
+    check(Layout.random(5).isClassic && !Layout.random(5, 10).isClassic, 'isClassic');
+    same([3, 8], randomAtomRange(8));
+    same(12, maxAtoms(8));
+});
+
+test('sizes: a 12×12 game scores and names cells like A12', () => {
+    const g = geometry(12);
+    const layout = Layout.from(['B2', 'K11', 'L12'].map(g.parseCell), 12);
+    let clock = 0;
+    const session = new GameSession(layout, null, () => clock);
+    check(session.fire(48) !== null, 'port 48 fires');
+    check(!session.canFire(49) && session.fire(49) === null, 'port 49 does not exist');
+    for (const name of ['B2', 'K11', 'A12']) session.toggleGuess(g.parseCell(name));
+    const check1 = session.check();
+    same(1, check1.wrongCount);
+    same(['A12', 'B2', 'K11'], session.guessNames().sort());
+    session.toggleGuess(g.parseCell('A12'));
+    session.toggleGuess(g.parseCell('L12'));
+    same(GameOutcome.Solved, session.check().result.outcome);
+    same(1 + 5, session.result.score);
+    same(48, traceAll(layout).size > 0 ? Math.max(...traceAll(layout).keys()) : 0, 'traceAll covers all 48 ports');
+});
+
 // ----- looks (web only): detour themes, atom styles, tips -----
 const looks = await import(join(server, 'public/assets/js/looks.js'));
 const DETOUR_COLOR_COUNT = 10; // DETOUR_COLORS in board-view.js

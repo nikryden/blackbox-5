@@ -31,7 +31,7 @@ Status: ☐ not started · ◐ in progress · ☑ done. Update the status and th
 | # | Phase | Size | Status |
 |---|---|---|---|
 | 1 | Quick wins: hint toast, detour symbol themes, atom styles, mark empty cells | S | ☑ |
-| 2 | Size foundation: `Geometry(n)` in JS + PHP, new code format, migration 004 (sizes **and** norm columns), fixtures per size, app callers filtered | L | ☐ |
+| 2 | Size foundation: `Geometry(n)` in JS + PHP, new code format, migration 004 (sizes **and** norm columns), fixtures per size, app callers filtered | L | ◐ 2a ☑ |
 | 3 | Sizes in the UI: random game, editor, library, leaderboards, size badges | M | ☐ |
 | 4 | Solver: uniqueness check + M + norm (JS, `core/solver.js`); calibrate slack on the booklet; admin "compute missing norms" | L | ☐ |
 | 5 | 5000 puzzles: `dev/make-puzzles.mjs` → `private/sql/puzzles.sql`; Puzzles page; stars per solve | M | ☐ |
@@ -87,6 +87,23 @@ back but the summary); 4b admin page and `POST /admin/games/norms`.
   `atomStyle`, `showTips`, `tipIndex`. Checked in the dev stack with Playwright (desktop and phone width).
   Not done: the guide and home demo board use the theme too (they share board-view) but their legends still say
   "1"; fine for now.
+- Phase 2a (2026-12-18): done. `core/board.js`: `geometry(n)` (6..15) with every board function; the old module
+  exports are `geometry(8)`, so views are unchanged. `core/layout.js`: `new Layout(mask, size)`, `layout.size`,
+  `layout.geometry`, `isClassic`, `Layout.from(cells, size)`, `Layout.random(k, size)`, `Layout.emptyOf(size)`,
+  `Layout.sizeOfCode(code)`, `maxAtoms(n)` (min(20, ⌊n²/5⌋); 12 on 8×8), `randomAtomRange(n)`, `choose(n, k)`.
+  `raytracer.js` and `session.js` read the board from `layout.geometry`; `canFire` rejects ports off the board.
+  New `dev/make-size-fixtures.mjs` → `private/tests/fixtures-sizes.json` (45 layouts: code + every ray); JS tests
+  check it, **PHP must check the same file in 2b**.
+  **Sized code format** (PHP 2b must match exactly, see `layout.js`):
+  `ALPHABET[n] ALPHABET[k] payload check`, Crockford alphabet `0123456789ABCDEFGHJKMNPQRSTVWXYZ`.
+  Payload = rank of the sorted cell indexes (row·n+col) in the combinatorial number system, Σ C(cᵢ, i+1), written as
+  P base-32 digits, most significant first, P = max(11, ⌈bits(C(n², k) − 1)/5⌉). Scramble: stream of 2P values from
+  xorshift32 (x = (n·64+k)·0x9E3779B1 mod 2³², 0 → 1; x ^= x<<13; x ^= x>>17; x ^= x<<5; all mod 2³²; value x & 31),
+  then forward pass dᵢ = (dᵢ + dᵢ₋₁' + sᵢ) & 31 and backward pass dᵢ = (dᵢ + dᵢ₊₁' + s_{P+i}) & 31 (primes = already
+  updated, 0 at the ends). Check = Σ (2j+1)·valueⱼ & 31 over all characters before it. Valid only if n ∈ 6..15,
+  n ≠ 8, 1 ≤ k ≤ maxAtoms(n), length = P+3, check matches and rank < C(n², k). PHP has no BigInt: 2b needs a small
+  big-number helper (only +, −, compare, ×/÷ by small ints) since gmp/bcmath may be missing on one.com.
+  Next: 2b (PHP + migration 004), then 2c (board view for any size).
 
 ## Bringing it to the app later
 

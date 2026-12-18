@@ -1,0 +1,695 @@
+{
+ "note": "Made by server/dev/make-size-fixtures.mjs. Rays: port 1, 2, ... (H hit, R reflection, D<exit> detour).",
+ "layouts": [
+  {
+   "size": 6,
+   "atoms": [
+    "C2"
+   ],
+   "code": "614QYNVDY0J68Z",
+   "rays": "D23 H D8 D15 D14 D13 D24 D3 H D16 D20 D19 D6 D5 D4 D10 H D21 D12 D11 D18 H D1 D7"
+  },
+  {
+   "size": 6,
+   "atoms": [
+    "E1",
+    "E5"
+   ],
+   "code": "62PAK7DQXSQZNV",
+   "rays": "H D4 D16 D2 H D10 D24 D23 D22 D6 H D13 D12 H D17 D3 D15 H R H R D9 D8 D7"
+  },
+  {
+   "size": 6,
+   "atoms": [
+    "A1",
+    "C4",
+    "A5",
+    "C6"
+   ],
+   "code": "64VE6NFYE8GEFC",
+   "rays": "H R D17 R H R H R H R D20 D19 H R H D21 D3 H D12 D11 D16 H R H"
+  },
+  {
+   "size": 6,
+   "atoms": [
+    "E1",
+    "E3",
+    "C4",
+    "E5",
+    "C6"
+   ],
+   "code": "65YDGKX06E36XE",
+   "rays": "H R D23 H R H D24 R H R H D13 D12 H R H R H R H R H D3 D7"
+  },
+  {
+   "size": 6,
+   "atoms": [
+    "A1",
+    "C2",
+    "A3",
+    "E3",
+    "C4",
+    "E5",
+    "C6"
+   ],
+   "code": "672VQ0VSXVXHMH",
+   "rays": "H R H R R H H R H R H D13 D12 H R H D19 D21 D17 H D18 H R H"
+  },
+  {
+   "size": 7,
+   "atoms": [
+    "E1"
+   ],
+   "code": "713W3EVP4WQMTC",
+   "rays": "H D11 D19 D18 D17 D16 D15 D28 D27 D26 D2 H D20 D22 D7 D6 D5 D4 D3 D13 H D14 R H R D10 D9 D8"
+  },
+  {
+   "size": 7,
+   "atoms": [
+    "C2",
+    "B5"
+   ],
+   "code": "72KW93G2H5YQXC",
+   "rays": "D27 H H D28 H D8 D15 D6 H D16 D19 D24 D23 D22 D7 D10 H H D11 H D25 D14 D13 D12 D21 H D1 D4"
+  },
+  {
+   "size": 7,
+   "atoms": [
+    "F2",
+    "E5",
+    "A6",
+    "E7"
+   ],
+   "code": "740A3J3AZG6ES7",
+   "rays": "D24 H H D25 R H R H H D26 R H R D19 H R H H D14 H D22 D21 H D1 D4 D10 H H"
+  },
+  {
+   "size": 7,
+   "atoms": [
+    "F2",
+    "G2",
+    "A6",
+    "C6",
+    "F6",
+    "B7"
+   ],
+   "code": "76S419RSEC5J6W",
+   "rays": "D24 H D25 D18 R H R R H R D12 D11 H D15 D14 H H D4 R H R H H D1 D3 H R H"
+  },
+  {
+   "size": 7,
+   "atoms": [
+    "C1",
+    "E1",
+    "G1",
+    "F2",
+    "G2",
+    "D3",
+    "E3",
+    "D4",
+    "E7"
+   ],
+   "code": "79WCRSEM76QKG0",
+   "rays": "H D9 H H D10 H H D28 D2 D5 R H R H H D18 H D16 R H H H R H R H R D8"
+  },
+  {
+   "size": 9,
+   "atoms": [
+    "A9"
+   ],
+   "code": "91P8DPCAXXQPRM",
+   "rays": "D27 D26 D25 D24 D23 D22 D21 R H H R D34 D33 D32 D31 D30 D29 D28 H D35 D7 D6 D5 D4 D3 D2 D1 D18 D17 D16 D15 D14 D13 D12 D20 H"
+  },
+  {
+   "size": 9,
+   "atoms": [
+    "B6",
+    "B7",
+    "D7"
+   ],
+   "code": "93R40M95W9TE5A",
+   "rays": "D27 D26 D25 D24 D36 H H D10 D19 D8 H R H D20 D31 D30 D29 D28 D9 D14 H D32 D34 D4 D3 D2 D1 D18 D17 D16 D15 D22 H D23 H D5"
+  },
+  {
+   "size": 9,
+   "atoms": [
+    "D1",
+    "E1",
+    "I1",
+    "A3",
+    "H3",
+    "I6"
+   ],
+   "code": "96ZVBTH5GQS90X",
+   "rays": "H R H R H H D17 D20 D19 H D16 D35 H H D30 D11 D7 H D9 D8 R H R H H R H H R D15 R H H R D12 H"
+  },
+  {
+   "size": 9,
+   "atoms": [
+    "G1",
+    "E2",
+    "B6",
+    "A7",
+    "G7",
+    "A8",
+    "C8",
+    "I8",
+    "C9"
+   ],
+   "code": "99K8QF948TPEYM",
+   "rays": "D33 H H D24 D36 R H H R H R H R H H H H H R H R D26 D34 D4 H D22 H H R H R H D1 D23 H D5"
+  },
+  {
+   "size": 9,
+   "atoms": [
+    "H1",
+    "E2",
+    "I2",
+    "D3",
+    "B4",
+    "G4",
+    "D5",
+    "F5",
+    "B6",
+    "D6",
+    "G6",
+    "F7",
+    "G7",
+    "C9",
+    "F9",
+    "H9"
+   ],
+   "code": "9GX2P4DMK1VWZQ",
+   "rays": "D33 D34 D36 H R H D10 H H D7 R H R R H R H R H H H H R H R H R R H R H H D1 D2 H D3"
+  },
+  {
+   "size": 10,
+   "atoms": [
+    "A5"
+   ],
+   "code": "A1QY0QJ3TGRWX1",
+   "rays": "D30 D29 D28 R H R D24 D23 D22 D21 H D25 D38 D37 D36 D35 D34 D33 D32 D31 D10 D9 D8 D7 D12 H D39 D3 D2 D1 D20 D19 D18 D17 D16 D15 D14 D13 D27 H"
+  },
+  {
+   "size": 10,
+   "atoms": [
+    "C2",
+    "I3",
+    "G6",
+    "A9"
+   ],
+   "code": "A47E4H0DMNDZT4",
+   "rays": "D39 H D23 D26 D35 H D16 R H R H D21 H H D36 D7 H D24 H D27 D12 H D3 D18 H D4 D20 H D31 D37 D29 H H H D5 D15 D30 H D1 H"
+  },
+  {
+   "size": 10,
+   "atoms": [
+    "A1",
+    "C2",
+    "E3",
+    "G4",
+    "I7",
+    "A9",
+    "F9"
+   ],
+   "code": "A7Q17AH0C9N8A5",
+   "rays": "H R H D14 H D26 H R H R H D15 H D4 D12 H D21 H H D23 D17 H D20 H D31 D6 H D33 D35 D37 D25 H D28 H D29 H D30 H R H"
+  },
+  {
+   "size": 10,
+   "atoms": [
+    "A1",
+    "E1",
+    "I1",
+    "G2",
+    "A3",
+    "E5",
+    "A7",
+    "E7",
+    "I7",
+    "G10"
+   ],
+   "code": "AAR2BDJVK9CVC2",
+   "rays": "H R H R H R H R D22 H H D14 D38 D12 H R H R H D23 H D9 D20 H D29 H H R D25 H R H R H R H R D13 R H"
+  },
+  {
+   "size": 10,
+   "atoms": [
+    "A1",
+    "I1",
+    "C2",
+    "G2",
+    "H2",
+    "A3",
+    "E3",
+    "C4",
+    "G4",
+    "A5",
+    "E5",
+    "C6",
+    "G6",
+    "A7",
+    "C8",
+    "G8",
+    "A9",
+    "E9",
+    "C10",
+    "G10"
+   ],
+   "code": "AMGPN1FDYVFT3JGWK",
+   "rays": "H R H R H R H R H R H R H R H R H R D28 D29 H R H R H R H D19 D20 H R H R H D37 H D35 H R H"
+  },
+  {
+   "size": 11,
+   "atoms": [
+    "A5"
+   ],
+   "code": "B1RGFYAE9HKZ5C",
+   "rays": "D33 D32 D31 R H R D27 D26 D25 D24 D23 H D28 D42 D41 D40 D39 D38 D37 D36 D35 D34 D11 D10 D9 D8 D7 D13 H D43 D3 D2 D1 D22 D21 D20 D19 D18 D17 D16 D15 D14 D30 H"
+  },
+  {
+   "size": 11,
+   "atoms": [
+    "A1",
+    "J1",
+    "F4",
+    "E9"
+   ],
+   "code": "B4Y7EXKF4EMGFC",
+   "rays": "H R D40 H H D28 D27 D41 H D15 D23 H D20 D42 D10 H D24 D29 D37 D13 H D32 D11 D17 H H D7 D6 D18 H D38 D22 H R H R D19 D31 H D3 D8 D14 R H"
+  },
+  {
+   "size": 11,
+   "atoms": [
+    "I2",
+    "H3",
+    "D4",
+    "D7",
+    "J7",
+    "J9",
+    "K10",
+    "H11"
+   ],
+   "code": "B8RD516KEDNRZ6",
+   "rays": "D37 D38 D42 H D6 D5 H D14 H H H D44 D43 D8 H R D39 R H R H H R H R R H D34 D30 D29 H H D35 D28 D33 H D1 D2 D17 H H D3 D13 D12"
+  },
+  {
+   "size": 11,
+   "atoms": [
+    "I1",
+    "J1",
+    "H2",
+    "B3",
+    "E3",
+    "D4",
+    "B6",
+    "D7",
+    "H7",
+    "J7",
+    "C10",
+    "D10"
+   ],
+   "code": "BCG3421DTDZEN9",
+   "rays": "D38 D44 H D5 D4 H D12 H H H D13 D7 D11 H H D23 D30 D25 H R H D26 D16 H D18 D22 H D32 H D17 R D28 H R H H R D1 H H D42 D41 H D2"
+  },
+  {
+   "size": 11,
+   "atoms": [
+    "J1",
+    "C2",
+    "E3",
+    "J3",
+    "A4",
+    "C4",
+    "F4",
+    "H5",
+    "J5",
+    "C6",
+    "D6",
+    "E6",
+    "G6",
+    "K8",
+    "A10",
+    "B10",
+    "E10",
+    "J10",
+    "D11",
+    "F11"
+   ],
+   "code": "BMP8HR4SG4179MVT1Y",
+   "rays": "D43 H R H R H H H R H R H H R H R H R H H H D23 D22 H R H R H H R H R H R H R H H R H H H D1 H"
+  },
+  {
+   "size": 12,
+   "atoms": [
+    "I11"
+   ],
+   "code": "C1GYDT9R6ZKWPD",
+   "rays": "D36 D35 D34 D33 D32 D31 D30 D29 D28 D41 H D20 D48 D47 D46 D45 D44 D43 D42 D12 H D25 D38 D37 D22 H D39 D9 D8 D7 D6 D5 D4 D3 D2 D1 D24 D23 D27 H D10 D19 D18 D17 D16 D15 D14 D13"
+  },
+  {
+   "size": 12,
+   "atoms": [
+    "A3",
+    "I3",
+    "A5",
+    "E6",
+    "I7"
+   ],
+   "code": "C5Q8WF6NH7VN19",
+   "rays": "D36 R H R H R D16 D20 D28 D27 D26 D25 H H D46 D7 H H D42 D8 H D29 D38 D37 D12 D11 D10 D9 D22 H D33 D43 D31 H D39 D1 D24 D23 D35 H D47 D19 D32 H H D15 D41 H"
+  },
+  {
+   "size": 12,
+   "atoms": [
+    "A1",
+    "E2",
+    "I3",
+    "A5",
+    "E6",
+    "I7",
+    "A9",
+    "E10",
+    "A11",
+    "I11"
+   ],
+   "code": "CADA4X2XEYY4N8",
+   "rays": "H R H R H R H R H R H R H D20 D46 H H H D42 D14 H D25 D38 D37 D22 H D29 H D27 H D33 H D31 H D39 D43 D24 D23 D35 H H D19 D36 H H D15 R H"
+  },
+  {
+   "size": 12,
+   "atoms": [
+    "A1",
+    "I1",
+    "E2",
+    "I3",
+    "E4",
+    "A5",
+    "E6",
+    "A7",
+    "I7",
+    "A9",
+    "I9",
+    "E10",
+    "A11",
+    "I11"
+   ],
+   "code": "CEKMMAC4QXT5DXWY",
+   "rays": "H R R R H R H R H R H R H D20 D46 H H H D42 D14 H D25 D38 D37 D22 H R H R H D33 R D31 H R H D24 D23 R H R D19 H H H D15 R H"
+  },
+  {
+   "size": 12,
+   "atoms": [
+    "A1",
+    "E2",
+    "A3",
+    "I3",
+    "E4",
+    "A5",
+    "E6",
+    "A7",
+    "B7",
+    "I7",
+    "E8",
+    "F8",
+    "I8",
+    "A9",
+    "B9",
+    "I9",
+    "E10",
+    "A11",
+    "I11",
+    "E12"
+   ],
+   "code": "CM0G1KMFZDRBCRNYW6JH",
+   "rays": "H R H R H R H R H R H R H H H R H R H H H D25 D38 D37 D22 H R H H H D33 R D31 H D39 D43 D24 D23 D35 H H H D36 H H H R H"
+  },
+  {
+   "size": 13,
+   "atoms": [
+    "B10"
+   ],
+   "code": "D1YDR187HF75RH",
+   "rays": "D39 D38 D37 D36 D35 D34 D33 D32 D52 H D14 D28 D27 D11 H D29 D49 D48 D47 D46 D45 D44 D43 D42 D41 D40 D13 D12 D16 H D50 D8 D7 D6 D5 D4 D3 D2 D1 D26 D25 D24 D23 D22 D21 D20 D19 D18 D17 D31 H D9"
+  },
+  {
+   "size": 13,
+   "atoms": [
+    "K3",
+    "A5",
+    "F10",
+    "M12",
+    "H13"
+   ],
+   "code": "D5JCR9EE8PDE7S",
+   "rays": "D39 D43 H R H R D33 D32 D48 H D18 D36 H H D34 D50 D49 D11 H R H R D51 H H H R H R H D46 D8 D7 D15 H D12 H D41 D1 H D38 H D2 H H D31 H D9 D17 D16 D23 H"
+  },
+  {
+   "size": 13,
+   "atoms": [
+    "E1",
+    "G1",
+    "I3",
+    "K3",
+    "E5",
+    "I5",
+    "M5",
+    "J8",
+    "K8",
+    "H10"
+   ],
+   "code": "DAFV927CB3T0QY",
+   "rays": "H D4 H D2 H D17 H H H H D20 D28 D27 D52 D51 D50 D6 H H D11 H D29 H H D31 H D13 D12 D22 H D25 H H R H R H D41 H H D38 H R H R H R H R D16 D15 D14"
+  },
+  {
+   "size": 13,
+   "atoms": [
+    "J1",
+    "C4",
+    "F4",
+    "L4",
+    "M4",
+    "J5",
+    "H6",
+    "A7",
+    "L7",
+    "I8",
+    "L11",
+    "K12",
+    "A13",
+    "G13",
+    "L13"
+   ],
+   "code": "DFP78ENRXV05WPCAN",
+   "rays": "H H D51 H H R H R H H D31 R H H R H D18 D17 R H R H H R H R H R H D32 D11 D30 H H R H R D46 H H H R H R H D38 H D49 D48 H D3 H"
+  },
+  {
+   "size": 13,
+   "atoms": [
+    "D2",
+    "F2",
+    "B4",
+    "G4",
+    "M4",
+    "M5",
+    "A7",
+    "D7",
+    "M7",
+    "B8",
+    "J8",
+    "A9",
+    "L9",
+    "E10",
+    "J10",
+    "L10",
+    "K11",
+    "M11",
+    "B12",
+    "J12"
+   ],
+   "code": "DM89CJFTKHERGTM24S26J",
+   "rays": "D50 H D52 H H R H R H R H H D14 D13 H D22 H H R H H D16 H D27 R H D24 R H R H R H R H H R H D46 H D45 H H H D41 D39 H R H D1 H D3"
+  },
+  {
+   "size": 14,
+   "atoms": [
+    "M11"
+   ],
+   "code": "E1E8RWQGX993CW",
+   "rays": "D42 D41 D40 D39 D38 D37 D36 D35 D34 D45 H D26 D30 D29 D56 D55 D54 D53 D52 D51 D50 D49 D48 D47 D46 D12 H D31 D14 D13 D28 H D43 D9 D8 D7 D6 D5 D4 D3 D2 D1 D33 H D10 D25 D24 D23 D22 D21 D20 D19 D18 D17 D16 D15"
+  },
+  {
+   "size": 14,
+   "atoms": [
+    "E1",
+    "I3",
+    "G4",
+    "A5",
+    "I7",
+    "C12"
+   ],
+   "code": "E6KJSV8KQFQC2S",
+   "rays": "H D32 D49 R H R H D22 D34 D33 D38 H D16 D29 H D13 H D30 H H H D8 H D35 D46 D45 D44 D43 D14 D18 H D2 D10 D9 D24 H D39 D11 D37 H D47 H D28 D27 D26 D25 D41 H D3 H R H R H H H"
+  },
+  {
+   "size": 14,
+   "atoms": [
+    "M1",
+    "M5",
+    "C6",
+    "E9",
+    "C10",
+    "K10",
+    "I11",
+    "G12",
+    "E13",
+    "I13",
+    "G14"
+   ],
+   "code": "EB025ZBFTFR2YY4",
+   "rays": "H D4 D40 D2 D55 H D9 D36 D7 H D16 D49 H D18 D56 D11 H D14 H R H R H D29 H D32 H D37 D24 H R D26 H H D51 D8 D28 H D41 D3 D39 H R H R H H H D12 H D35 H H H D5 D15"
+  },
+  {
+   "size": 14,
+   "atoms": [
+    "A1",
+    "I1",
+    "K2",
+    "I3",
+    "G4",
+    "E5",
+    "C6",
+    "G6",
+    "E7",
+    "I7",
+    "C8",
+    "G8",
+    "I9",
+    "G10",
+    "E11",
+    "G12"
+   ],
+   "code": "EGPZG40561X1KN05750",
+   "rays": "H R D51 D53 R H R H D16 R H D18 D20 D29 H D9 H D12 H D13 H D30 H D33 H D40 D44 D43 D14 D22 H R D24 H R H D39 R D37 D26 H D45 D28 D27 D42 H R H R H D3 H D4 H R H"
+  },
+  {
+   "size": 14,
+   "atoms": [
+    "E1",
+    "C2",
+    "K2",
+    "C4",
+    "A5",
+    "E5",
+    "I5",
+    "K6",
+    "I7",
+    "M7",
+    "K8",
+    "I9",
+    "M9",
+    "E11",
+    "I11",
+    "C12",
+    "G12",
+    "K12",
+    "A13",
+    "G14"
+   ],
+   "code": "EMGV26CPG2X9HRKDDH2YY",
+   "rays": "D55 H R R H R H R H D11 D10 R H R H H H R H R H R H R H D30 H D33 H D26 H R D28 H R H D43 D40 R D38 H D45 D37 H D42 H H H H H R H R H D1 H"
+  },
+  {
+   "size": 15,
+   "atoms": [
+    "D7"
+   ],
+   "code": "F1E8XHWKGSWKZC",
+   "rays": "D45 D44 D43 D42 D41 D58 H D18 D37 D36 D35 D34 D33 D32 D31 D60 D59 D8 H D38 D55 D54 D53 D52 D51 D50 D49 D48 D47 D46 D15 D14 D13 D12 D11 D10 D9 D20 H D56 D5 D4 D3 D2 D1 D30 D29 D28 D27 D26 D25 D24 D23 D22 D21 D40 H D6 D17 D16"
+  },
+  {
+   "size": 15,
+   "atoms": [
+    "M4",
+    "K8",
+    "L9",
+    "O9",
+    "G12",
+    "B15"
+   ],
+   "code": "F6SBCC4SAHSNAX",
+   "rays": "D45 D44 D49 H D39 D40 D51 H D25 D26 D55 H D21 D60 H R H R D57 D56 D13 H D33 D52 D9 D10 H D29 D28 H H D58 D23 H D53 R H R D5 D6 H H D47 D2 D1 H D43 H D3 H D7 D24 D35 H D11 D20 D19 D32 H D14"
+  },
+  {
+   "size": 15,
+   "atoms": [
+    "H3",
+    "B5",
+    "J5",
+    "F6",
+    "A11",
+    "E11",
+    "B12",
+    "F13",
+    "A14",
+    "E14",
+    "B15",
+    "D15"
+   ],
+   "code": "FCR0PXZ9PMTWDHHZ",
+   "rays": "D45 D54 H D60 H H H D38 D37 R H R R H R R H R H R D31 D32 H H H D40 D49 D48 D47 D46 D21 D22 H D39 H H D9 D8 D34 D26 H D50 H D52 D1 D30 D29 D28 D27 D42 H D44 H D2 H H H H H D4"
+  },
+  {
+   "size": 15,
+   "atoms": [
+    "I1",
+    "J3",
+    "C4",
+    "C5",
+    "G5",
+    "I5",
+    "K5",
+    "E7",
+    "G7",
+    "D8",
+    "N8",
+    "J13",
+    "L13",
+    "N13",
+    "I14",
+    "L14",
+    "E15",
+    "L15"
+   ],
+   "code": "FJGM8H9TJ8ZHTKK296N1P",
+   "rays": "H R D59 H H D17 H H D18 D36 D35 H H H H D60 D6 D9 R H R H H H H R H R H D32 H D30 H D37 D11 D10 D34 H D46 H H D49 H D50 H D39 H H D42 D44 R H R H H H H H D3 D16"
+  },
+  {
+   "size": 15,
+   "atoms": [
+    "J1",
+    "O1",
+    "D2",
+    "A3",
+    "C3",
+    "N4",
+    "O5",
+    "B6",
+    "O6",
+    "D7",
+    "O7",
+    "N9",
+    "E10",
+    "M10",
+    "I11",
+    "N11",
+    "C12",
+    "A14",
+    "I14",
+    "N14"
+   ],
+   "code": "FM8N05GPAAGN1GS4HCZYH7",
+   "rays": "D58 R H R H H H H H H H H R H R H D23 H H H H D54 D17 H D28 H H D25 H D31 D30 H D34 D33 H R H R H H H R H R H H R H D55 R H R H D22 D49 H H D1 R H"
+  }
+ ]
+}
