@@ -214,7 +214,19 @@ export function outcomeText(outcome) {
 }
 
 export function originText(origin) {
-    return { Created: 'Created', Random: 'Random', Imported: 'Imported', Legacy: '2012 version', Online: 'Online' }[origin] ?? origin;
+    return { Created: 'Created', Random: 'Random', Imported: 'Imported', Legacy: '2012 version', Online: 'Online', Puzzle: 'Puzzle' }[origin] ?? origin;
+}
+
+/** Puzzle difficulty 1-4 (web only). */
+export const DIFFICULTIES = Object.freeze(['Easy', 'Medium', 'Hard', 'Expert']);
+export const difficultyText = (d) => DIFFICULTIES[d - 1] ?? 'Unrated';
+/** "Norm 12 · Medium" for a game with a norm, else null. */
+export const normText = (game) => (game?.norm ? `Norm ${game.norm}${game.difficulty ? ` · ${difficultyText(game.difficulty)}` : ''}` : null);
+
+/** Stars of a solve (web only): "★★☆", with the count for screen readers. */
+export function starsTag(stars, extra = '') {
+    return h(`span.stars${extra}`, { role: 'img', 'aria-label': stars === 1 ? '1 star of 3' : `${stars} stars of 3`, title: stars === 1 ? '1 star' : `${stars} stars` },
+        ...[1, 2, 3].map((i) => h(i <= stars ? 'span.star.on' : 'span.star', '★')));
 }
 
 const pad2 = (n) => String(n).padStart(2, '0');
@@ -271,6 +283,7 @@ export function icon(name) {
         edit: 'M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4',
         delete: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10 11v6M14 11v6',
         play: 'M7 5l12 7-12 7z',
+        star: 'M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z',
         library: 'M4 4h4v16H4zM10 4h4v16h-4zM16.5 5.2l3.8 1-3.9 14.6-3.8-1z',
         reset: 'M4 12a8 8 0 1 0 2.3-5.7L4 8.6M4 4v4.6h4.6',
     };

@@ -1,5 +1,8 @@
 <?php
-/** @var string $base @var string $csrf @var list<array<string, int>> $sizes @var int $missing @var int $batch */
+/**
+ * @var string $base @var string $csrf @var list<array<string, int>> $sizes @var int $missing @var int $batch
+ * @var array{inFile: int|null, inDb: int} $puzzles
+ */
 use function BlackBox\Server\{asset, e};
 
 $total = static fn(string $key): int => array_sum(array_column($sizes, $key));
@@ -38,6 +41,21 @@ $total = static fn(string $key): int => array_sum(array_column($sizes, $key));
     </tbody>
 </table>
 <p class="small muted">Undecided: the solver ran out of steps (it gives up rather than guess). Not checked: the solver never ran on the game.</p>
+
+<section class="card">
+    <h2>Puzzles</h2>
+    <p>
+        The premade puzzles of the web game: fair layouts with a computed norm, made by <code>dev/make-puzzles.mjs</code>
+        into <code>sql/puzzles.sql</code>. Importing again adds what is missing and leaves played puzzles as they are.
+    </p>
+    <form method="post" action="<?= e($base) ?>/admin/games/puzzles/import" class="row">
+        <input type="hidden" name="_csrf" value="<?= e($csrf) ?>">
+        <button type="submit" class="primary" <?= $puzzles['inFile'] === null ? 'disabled' : '' ?>>Import puzzles</button>
+        <span class="muted">
+            <?= $puzzles['inDb'] ?> on the site<?= $puzzles['inFile'] === null ? '; sql/puzzles.sql is not on the server.' : ", {$puzzles['inFile']} in the file." ?>
+        </span>
+    </form>
+</section>
 
 <section class="card" id="norms" data-worker="<?= e(asset($base, 'js/norm-worker.js')) ?>"
          data-missing-url="<?= e($base) ?>/admin/games/norms/missing" data-store-url="<?= e($base) ?>/admin/games/norms"

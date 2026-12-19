@@ -14,8 +14,11 @@ import { geometry } from './board.js';
 import { Layout } from './layout.js';
 import { RayOutcome, trace } from './raytracer.js';
 
-/** Bump when the solver or the norm formula changes, so stored norms show which version made them. */
-export const SOLVER_VERSION = 1;
+/**
+ * Bump when the solver or the norm formula changes, so stored norms show which version made them.
+ * 2: difficulty steps per board size (M and the norm are the same as in 1).
+ */
+export const SOLVER_VERSION = 2;
 /** Norm = ceil(M × NORM_SLACK). Calibrated on the 80 booklet games by dev/calibrate-norms.mjs. */
 export const NORM_SLACK = 2.67;
 /** Random removal orders tried for M. */
@@ -461,17 +464,41 @@ export function minimalRays(layout, { orders = NORM_ORDERS, random = seededRando
 export const normFor = (rays, slack = NORM_SLACK) => Math.ceil(rays * slack - 1e-9);
 
 /**
- * Where difficulty 2, 3 and 4 start, in rays per atom that a random firing order ends with (the `average` of
+ * Where difficulty 2, 3 and 4 start on 8×8, in rays per atom that a random firing order ends with (the `average` of
  * minimalRays): the quarters of the booklet games. Set by dev/calibrate-norms.mjs.
  */
 export const DIFFICULTY_STEPS = Object.freeze([1.2, 1.35, 1.5]);
 
-/** Difficulty 1 (easy) to 4 (hard) from the rays a random firing order needs (`average`) and the atom count. */
-export function difficultyFor(averageRays, atoms) {
-    const perAtom = averageRays / atoms;
+/**
+ * The same steps for the other board sizes: a bigger board needs more rays per atom, so each size has its own
+ * quarters, from the premade puzzles of that size (dev/make-puzzles.mjs prints them). A size not listed uses 8×8's.
+ */
+export const DIFFICULTY_STEPS_BY_SIZE = Object.freeze({
+    6: Object.freeze([1.2, 1.35, 1.48]),
+    7: Object.freeze([1.2, 1.333, 1.466]),
+    8: DIFFICULTY_STEPS,
+    9: Object.freeze([1.2, 1.333, 1.45]),
+    10: Object.freeze([1.2, 1.333, 1.457]),
+    11: Object.freeze([1.22, 1.35, 1.5]),
+    12: Object.freeze([1.285, 1.4, 1.599]),
+    13: Object.freeze([1.3, 1.475, 1.7]),
+    14: Object.freeze([1.457, 1.666, 1.933]),
+    15: Object.freeze([1.566, 1.822, 2.16]),
+});
+
+/** The difficulty steps of an n×n board. */
+export const difficultySteps = (size = 8) => DIFFICULTY_STEPS_BY_SIZE[size] ?? DIFFICULTY_STEPS;
+
+/** Difficulty 1 (easy) to 4 (hard) from the rays per atom a random firing order needs, with the steps given. */
+export function levelFor(perAtom, steps) {
     let level = 1;
-    for (const step of DIFFICULTY_STEPS) if (perAtom >= step) level++;
+    for (const step of steps) if (perAtom >= step) level++;
     return level;
+}
+
+/** Difficulty 1 (easy) to 4 (hard) from the rays a random firing order needs (`average`), the atoms and the board. */
+export function difficultyFor(averageRays, atoms, size = 8) {
+    return levelFor(averageRays / atoms, difficultySteps(size));
 }
 
 /**
@@ -485,7 +512,7 @@ export function computeNorm(layout, options = {}) {
         fair: true,
         normRays: rays,
         norm: normFor(rays, options.slack ?? NORM_SLACK),
-        difficulty: difficultyFor(average, layout.count),
+        difficulty: difficultyFor(average, layout.count, layout.size),
         version: SOLVER_VERSION,
     };
 }

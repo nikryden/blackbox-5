@@ -10,6 +10,7 @@ use BlackBox\Server\Http\Request;
 use BlackBox\Server\Http\Response;
 use BlackBox\Server\Http\Router;
 use BlackBox\Server\Security\Audit;
+use BlackBox\Server\Setup\Migrator;
 use function BlackBox\Server\now;
 
 /**
@@ -32,6 +33,7 @@ final class AdminNorms
         private readonly Admin $admin,
         private readonly Db $db,
         private readonly Audit $audit,
+        private readonly string $sqlDir,
     ) {
     }
 
@@ -41,6 +43,7 @@ final class AdminNorms
         $r->get('/admin/games/norms', fn(Request $q) => $this->page($q));
         $r->get('/admin/games/norms/missing', fn(Request $q) => $this->missing($q));
         $r->post('/admin/games/norms', fn(Request $q) => $this->store($q));
+        $r->post('/admin/games/puzzles/import', fn(Request $q) => $this->importPuzzles($q));
         $r->post('/admin/games/{code}/norm', fn(Request $q, array $a) => $this->setByHand($q, $a['code']));
     }
 
@@ -65,7 +68,52 @@ final class AdminNorms
             'sizes' => $sizes,
             'missing' => array_sum(array_column($sizes, 'missing')),
             'batch' => self::BATCH,
+            'puzzles' => [
+                'inFile' => $this->puzzlesInFile(),
+                'inDb' => (int)$this->db->value("SELECT COUNT(*) FROM games WHERE type = 'Puzzle'"),
+            ],
         ]);
+    }
+
+    /** The premade puzzles file (made by dev/make-puzzles.mjs). */
+    private function puzzlesFile(): string
+    {
+        return $this->sqlDir . '/puzzles.sql';
+    }
+
+    /** How many puzzles sql/puzzles.sql holds; null when the file is not there. */
+    private function puzzlesInFile(): ?int
+    {
+        $sql = is_file($this->puzzlesFile()) ? file_get_contents($this->puzzlesFile()) : false;
+        return $sql === false ? null : substr_count($sql, "', 'Puzzle', ");
+    }
+
+    /**
+     * POST /admin/games/puzzles/import: runs sql/puzzles.sql. Safe to run again: puzzles already there keep their
+     * plays (only a renamed puzzle gets its name back), and a game a player already made with the same atoms stays theirs.
+     */
+    private function importPuzzles(Request $request): Response
+    {
+        $admin = $this->admin->requireAdmin($request, post: true);
+        $session = $this->admin->session();
+        $sql = is_file($this->puzzlesFile()) ? file_get_contents($this->puzzlesFile()) : false;
+        if ($sql === false) {
+            $session->flash('error', 'sql/puzzles.sql is not on the server. Upload it with the other private files.');
+            return $this->admin->redirect('/admin/games/norms');
+        }
+        $count = fn() => (int)$this->db->value("SELECT COUNT(*) FROM games WHERE type = 'Puzzle'");
+        $before = $count();
+        @set_time_limit(300);
+        $pdo = $this->db->pdo();
+        foreach (Migrator::statements($sql) as $statement) {
+            $pdo->exec($statement);
+        }
+        $after = $count();
+        $added = $after - $before;
+        $this->audit->log((string)$admin['username'], 'puzzles.import', 'sql/puzzles.sql',
+            "$added added, $after puzzles now (" . substr_count($sql, "', 'Puzzle', ") . ' in the file)', $request->ip);
+        $session->flash('success', $added > 0 ? "Imported $added puzzles; there are $after now." : "No new puzzles: all $after are there.");
+        return $this->admin->redirect('/admin/games/norms');
     }
 
     /** JSON: the next games the solver never ran on, small boards first. ?max=N leaves out boards over N×N. */

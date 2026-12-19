@@ -84,7 +84,7 @@ final class App
         (new AdminUsers($admin, $db, $users, $userTwoFactor, $mail, $audit))->routes($router);
         (new AdminAudit($admin, $db, $audit))->routes($router);
         (new AdminSettings($admin, $db, $this->config, $settings, $audit, $this->root))->routes($router);
-        (new AdminNorms($admin, $db, $audit))->routes($router); // before Admin: /admin/games/norms is not a code
+        (new AdminNorms($admin, $db, $audit, $this->root . '/sql'))->routes($router); // before Admin: /admin/games/norms is not a code
         $admin->routes($router);
         (new Account($db, $this->config, $settings, $users, $webAuth, $userTwoFactor, $mail, $limits, $audit, $view))->routes($router);
         (new Site($db, $view, $webAuth, $settings, $this->config->basePath()))->routes($router);

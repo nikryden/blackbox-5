@@ -4,12 +4,13 @@ import { SoundEffect } from '../audio/catalog.js';
 import { Layout, clampRandomAtoms } from '../core/layout.js';
 import { RayOutcome } from '../core/raytracer.js';
 import { GameOutcome, GameSession } from '../core/session.js';
+import { starsFor, threeStarScore } from '../core/stars.js';
 import { GameOrigin, best, bestFor, topPlays } from '../library.js';
 import { createBoard } from '../board-view.js';
 import { TIMED_TIP, TIPS, nextTipIndex } from '../looks.js';
 import {
     SIZE_OPTIONS, TIME_OPTIONS, atomOptions, atomsText, button, confirm, copyText, dateTime, duration, field, fill, h, icon, leaderList,
-    leaderRow, minutesToMs, originText, prompt, select, sizeText, sortSwitch, timeLimitText, toast,
+    leaderRow, minutesToMs, normText, originText, prompt, select, sizeText, sortSwitch, starsTag, timeLimitText, toast,
 } from '../ui.js';
 
 const LOW_TIME_MS = 30000;
@@ -75,9 +76,16 @@ export function gamePage(app, layout, game, timeLimitMs) {
     // ----- side panel -----
     const title = h('h1.page-title', game?.name ?? 'Random game');
     const subtitle = game
-        ? `${sizeText(layout.size)} · ${atomsText(layout.count)} · ${originText(game.origin)} · ${timeLimitText(timeLimitMs)}`
+        ? [sizeText(layout.size), atomsText(layout.count), originText(game.origin), normText(game), timeLimitText(timeLimitMs)].filter(Boolean).join(' · ')
         : `${sizeText(layout.size)} · ${atomsText(layout.count)} · ${timeLimitText(timeLimitMs)}`;
     const previousBest = describeBests(game);
+    // Stars (web only): a game with a norm gives one to three stars per solve.
+    const norm = game?.norm ?? null;
+    const starsBefore = norm ? starsFor(bestFor(game, player)?.score, norm) : 0;
+    const starGoal = norm
+        ? h('p.muted.small.m2.star-goal', starsTag(starsBefore), ' ',
+            `Solve with ${norm} points or less for ★★, ${threeStarScore(norm)} or less for ★★★.`)
+        : null;
 
     const scoreValue = h('div.stat-value', '0');
     const guessValue = h('div.stat-value', `0 / ${layout.count}`);
@@ -135,6 +143,7 @@ export function gamePage(app, layout, game, timeLimitMs) {
         h('p.muted.m2', subtitle),
         h('p.muted.m2', icon('person'), ' ', h('span.strong.text', player)),
         previousBest ? h('p.muted.m2', previousBest) : null,
+        starGoal,
         stats, playing, resultCard, rewardBanner, topCard);
 
     const el = h('div.play-page', board.el, side);
@@ -287,6 +296,13 @@ export function gamePage(app, layout, game, timeLimitMs) {
         const renderNewAtoms = () => fill(newAtomField, field('Atoms',
             select(atomOptions(newSize), newAtoms, (v) => (newAtoms = v), { 'aria-label': 'Atoms for new game' })));
         renderNewAtoms();
+        const stars = norm && result.isSolved ? starsFor(result.score, norm) : 0;
+        const starsText = {
+            1: `Solved. ${norm} points or less (the norm) gives ★★.`,
+            2: `At or under the norm (${norm}). ${threeStarScore(norm)} points or less gives ★★★.`,
+            3: `Three stars: ${threeStarScore(norm)} points or less, well under the norm (${norm})!`,
+        }[stars];
+        const keptStars = starsBefore > stars ? ` You still have ${starsBefore} stars from before.` : '';
         let newMinutes = TIME_OPTIONS.find((o) => minutesToMs(o.value) === timeLimitMs)?.value ?? settings.timeLimitMinutes;
         fill(resultCard,
             h(`div.result-title.${result.isSolved ? 'success-text' : 'warning-text'}`, resultTitle),
@@ -294,6 +310,7 @@ export function gamePage(app, layout, game, timeLimitMs) {
             h('div.grid2',
                 h('div', h('span.field-label', 'Final score'), h('div.big-value', `${result.score} points`)),
                 h('div', h('span.field-label', 'Time'), h('div.big-value', duration(result.durationMs)))),
+            stars ? h('div.result-stars.mt10', starsTag(stars, '.big'), h('span', starsText + keptStars)) : null,
             bestText ? h('p.success-text.strong.mt10', bestText) : null,
             h('div.divider',
                 savedAs,
@@ -338,6 +355,7 @@ export function gamePage(app, layout, game, timeLimitMs) {
 
     /** "Play next game": the next library game this player has not played (or not solved). Like GameViewModel.FindNextGame. */
     function nextBlock() {
+        if (game.origin === GameOrigin.Puzzle) return nextPuzzleBlock();
         const next = library.nextToPlay(game, player);
         if (next) {
             return h('div.mt12',
@@ -352,6 +370,29 @@ export function gamePage(app, layout, game, timeLimitMs) {
         return h('div.mt12',
             h('p.strong.m0', text),
             h('a.btn.link.back-link', { href: app.url('/editor'), 'data-link': '' }, 'Create a game ›'));
+    }
+
+    /** After a puzzle: the next one of this board size not solved yet (or under three stars). */
+    function nextPuzzleBlock() {
+        const nextButton = button('Next puzzle ›', async () => {
+            nextButton.disabled = true;
+            try {
+                const next = await app.puzzles.next(layout.size, game.code);
+                if (next) app.play(Layout.parse(next.code), app.puzzles.gameOf(next), timeLimitMs);
+                else app.navigate(`/puzzles?size=${layout.size}`);
+            } catch {
+                toast('The puzzles could not be loaded. Check the connection and try again.');
+            } finally {
+                nextButton.disabled = false;
+            }
+        }, 'accent big block');
+        // Guests play puzzles too; the score only counts online with an account.
+        const guestNote = app.isGuest ? h('p.muted.small', 'Your stars stay in this browser. ',
+            h('a', { href: app.url(`/login?next=${encodeURIComponent(`/puzzles?size=${layout.size}`)}`) }, 'Sign in'),
+            app.boot.registrationOpen ? [' or ', h('a', { href: app.url('/register') }, 'create a free account')] : null,
+            ' to be on the leaderboards and earn rewards.') : null;
+        return h('div.mt12', guestNote, nextButton,
+            h('a.btn.link.back-link', { href: app.url(`/puzzles?size=${layout.size}`), 'data-link': '' }, `All ${sizeText(layout.size)} puzzles ›`));
     }
 
     // ----- Top 10 of this game -----

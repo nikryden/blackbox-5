@@ -423,6 +423,36 @@ details.random-fold summary { cursor: pointer; margin: 0; list-style-position: i
 .toggle.mark-toggle { border: 1px solid var(--flat-border); color: var(--text); }
 .toggle.mark-toggle.on { background: var(--accent-button); border-color: var(--accent-button); color: #fff; }
 .result-title { font-size: 26px; font-weight: 600; }
+
+/* ----- stars and puzzles (web only) ----- */
+.stars { display: inline-flex; gap: 1px; white-space: nowrap; line-height: 1; vertical-align: -1px; }
+.star { color: var(--flat-border); }
+.star.on { color: var(--gold); }
+.stars.big { font-size: 28px; gap: 2px; }
+.result-stars { display: flex; align-items: center; gap: 12px; }
+.star-goal .stars { margin-right: 4px; }
+.puzzle-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+.puzzle-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; margin-top: 16px; }
+.puzzle-tile {
+    display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 6px 8px;
+    background: var(--flat); border: 1px solid var(--flat-border); border-left-width: 4px; border-radius: 8px;
+    color: var(--text); font: inherit; cursor: pointer;
+}
+.puzzle-tile:hover { background: var(--flat-hover); border-color: var(--accent-button); }
+.puzzle-tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.puzzle-tile.d1 { border-left-color: var(--success); }
+.puzzle-tile.d2 { border-left-color: var(--accent); }
+.puzzle-tile.d3 { border-left-color: var(--warning); }
+.puzzle-tile.d4 { border-left-color: var(--hit); }
+.puzzle-tile .puzzle-no { font-weight: 600; }
+.puzzle-tile .puzzle-meta { font-size: 11px; color: var(--muted); }
+.puzzle-tile .stars { font-size: 15px; }
+.diff-key { display: inline; margin-right: 12px; white-space: nowrap; }
+.diff-key::before { content: ''; display: inline-block; width: 4px; height: 12px; margin-right: 5px; vertical-align: -1px; border-radius: 2px; }
+.diff-key.d1::before { background: var(--success); }
+.diff-key.d2::before { background: var(--accent); }
+.diff-key.d3::before { background: var(--warning); }
+.diff-key.d4::before { background: var(--hit); }
 .divider { border-top: 1px solid var(--card-border); margin-top: 14px; padding-top: 12px; }
 .divider p { margin: 0 0 6px; }
 .ellipsis-row { line-height: 1; margin: -2px 0 -4px; }

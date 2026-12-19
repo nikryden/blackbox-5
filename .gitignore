@@ -434,6 +434,8 @@ FodyWeavers.xsd
 server/private/config.php
 server/private/sessions/
 server/private/logs/
+# Work files of dev scripts (the puzzle maker's progress)
+server/dev/out/
 
 # Local database dumps (contain user data)
 dbBackup/

@@ -89,6 +89,9 @@ export function homePage(app) {
     const playable = library.playableGames();
     const solvedGames = playable.filter((g) => solvedCount(g) > 0).length;
     const menu = h('div.big-menu',
+        h('a.btn.big-tile', { href: app.url('/puzzles'), 'data-link': '' },
+            icon('star'), h('span.tile-text', h('span.tile-title', 'Puzzles'),
+                h('span.tile-sub', 'Thousands of puzzles with one answer each, 6×6 to 15×15. Beat the norm for ★★★'))),
         h('a.btn.big-tile', { href: app.url('/library'), 'data-link': '', onclick: guard('The game library') },
             icon('library'), h('span.tile-text', h('span.tile-title', 'Game library'),
                 h('span.tile-sub', library.games.length && !app.isGuest ? `${plural(library.games.length, 'game')} · ${solvedGames} solved` : 'Every game you play, make or download')),

@@ -5,6 +5,7 @@ import { SoundEffect } from './audio/catalog.js';
 import { Layout } from './core/layout.js';
 import { Library } from './library.js';
 import { OnlineService } from './online.js';
+import { PuzzleService } from './puzzles.js';
 import { accountPrompt, confirm, h, icon, toast } from './ui.js';
 import { applyLooks } from './board-view.js';
 import { editorPage } from './views/editor.js';
@@ -14,6 +15,7 @@ import { homePage } from './views/home.js';
 import { leaderboardsPage } from './views/leaderboards.js';
 import { libraryPage } from './views/library.js';
 import { lockedPage } from './views/locked.js';
+import { puzzlesPage } from './views/puzzles.js';
 import { rewardsPage } from './views/rewards.js';
 import { settingsPage } from './views/settings.js';
 
@@ -28,11 +30,12 @@ applyLooks(library.settings);
 
 const api = new Api(base, boot.csrf);
 const online = new OnlineService(api, library, user, toast);
+const puzzles = new PuzzleService(api, library);
 const sounds = new SoundService(() => library.settings, `${base}/assets`, boot.musicTracks ?? []);
 
 /** Everything a page needs. */
 const app = {
-    base, boot, user, library, api, online, sounds,
+    base, boot, user, library, api, online, sounds, puzzles,
     /** Not signed in (on a site with accounts): only random games. */
     isGuest: !!boot.accounts && !user,
     /** True when the player may use `what`; for a guest it shows the "needs a free account" dialog and returns false. */
@@ -83,6 +86,7 @@ const routes = [
     [/^\/settings$/, () => settingsPage(app)],
     [/^\/guide$/, () => guidePage(app)],
     [/^\/rewards$/, () => rewardsPage(app)],
+    [/^\/puzzles$/, () => puzzlesPage(app, Number(new URLSearchParams(location.search).get('size')) || null)],
 ];
 
 function lockedLibrary() {

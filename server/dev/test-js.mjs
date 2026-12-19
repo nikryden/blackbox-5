@@ -442,6 +442,12 @@ test('solver: the norm is ceil(M × slack), the same every time, difficulty 1-4'
     same(1, solver.difficultyFor(1, 1));
     same(4, solver.difficultyFor(10, 1));
     same([1, 2, 3, 4], [1.0, 1.3, 1.4, 1.6].map((v) => solver.difficultyFor(v * 4, 4)), 'steps');
+    same(solver.DIFFICULTY_STEPS, solver.difficultySteps(8), '8×8: the booklet steps');
+    for (let n = 6; n <= 15; n++) {
+        const st = solver.difficultySteps(n);
+        check(st.length === 3 && st[0] <= st[1] && st[1] <= st[2], `${n}×${n} steps rise`);
+        same([1, 2, 3, 4], [st[0] - 0.01, st[0], st[1], st[2]].map((v) => solver.difficultyFor(v, 1, n)), `${n}×${n} levels`);
+    }
 });
 
 test('solver: other board sizes (10×10, 4 atoms)', () => {
@@ -450,6 +456,79 @@ test('solver: other board sizes (10×10, 4 atoms)', () => {
     const result = solver.computeNorm(layout, { orders: 3 });
     same(true, result.fair);
     check(result.normRays >= 2 && result.normRays < solver.shotsOf(layout).length, `M ${result.normRays}`);
+});
+
+const stars = await core('stars.js');
+const { PuzzleService, numberOf } = await import(join(server, 'public/assets/js/puzzles.js'));
+
+test('stars: ★ solved, ★★ at or under the norm, ★★★ at min(norm − 3, 75%)', () => {
+    same([9, 9, 5, 15, 1], [12, 13, 8, 20, 4].map(stars.threeStarScore));
+    same([0, 1, 1, 2, 2, 3, 3], [null, 99, 13, 12, 10, 9, 0].map((score) => stars.starsFor(score, 12)));
+    same(1, stars.starsFor(5, null), 'no norm: solved is one star');
+    same('★★☆', stars.starText(2));
+    same([12, 12, 9, null, null], [0, 1, 2, 3].map((n) => stars.nextStarScore(n, 12)).concat(stars.nextStarScore(1, null)));
+});
+
+test('library: puzzles keep their norm, become puzzles when downloaded, and are not uploaded as games', () => {
+    const lib = new Library(null);
+    lib.load();
+    const code = fixtures.layouts[20].code;
+    const game = lib.addPuzzle({ code, name: 'Puzzle 8×8 #7', norm: 12, difficulty: 2 });
+    same(['Puzzle', 'Puzzle 8×8 #7', 12, 2, true], [game.origin, game.name, game.norm, game.difficulty, game.onServer]);
+    same(game, lib.addPuzzle({ code, name: 'Puzzle 8×8 #7', norm: 13, difficulty: 3 }), 'the same game again');
+    same(13, game.norm, 'norm follows the server');
+    const own = lib.addCreated('Mine', Layout.parse(fixtures.layouts[21].code));
+    lib.addPuzzle({ code: own.code, name: 'Puzzle 8×8 #8', norm: 10, difficulty: 1 });
+    same(['Created', 'Mine', 10], [own.origin, own.name, own.norm], 'own game keeps its origin and name');
+    lib.mergeOnline([{ code: fixtures.layouts[22].code, name: 'Puzzle 6×6 #1', type: 'Puzzle', norm: 9, difficulty: 4, createdAt: '2026-01-01T00:00:00Z', scores: [] }], false);
+    const downloaded = lib.findByLayout(Layout.parse(fixtures.layouts[22].code));
+    same(['Puzzle', 9, 4], [downloaded.origin, downloaded.norm, downloaded.difficulty]);
+    lib.changeLayout(own, Layout.parse(fixtures.layouts[23].code));
+    same(null, own.norm, 'new atoms: no norm');
+    // Saved and loaded again (localStorage), the norm stays.
+    const copy = JSON.parse(JSON.stringify({ settings: lib.settings, games: lib.games }));
+    globalThis.localStorage = { getItem: () => JSON.stringify(copy), setItem() {} };
+    const again = new Library('test').load();
+    delete globalThis.localStorage;
+    same([13, 3], [again.find(game.id).norm, again.find(game.id).difficulty]);
+    same(8, again.settings.puzzleSize, 'puzzle board setting');
+});
+
+async function testAsync(name, body) {
+    try {
+        await body();
+        passed++;
+        console.log(`  ok    ${name}`);
+    } catch (e) {
+        failed++;
+        console.log(`  FAIL  ${name}\n        ${e.message}`);
+    }
+}
+
+await testAsync('puzzles: stars from the server and this browser, next puzzle goes round', async () => {
+    const codes = [30, 31, 32, 33].map((i) => fixtures.layouts[i].code);
+    const items = codes.map((code, i) => ({ code, name: `Puzzle 8×8 #${i + 1}`, atoms: 4, norm: 12, difficulty: 1, solvers: 0, best: null }));
+    items[1].best = 12; // solved at the norm in another browser
+    let calls = 0;
+    const api = { puzzles: async (size) => { calls++; return { sizes: [{ size: 8, puzzles: 4 }], size, items }; } };
+    const lib = new Library(null);
+    lib.load();
+    const service = new PuzzleService(api, lib);
+    same(null, service.cached(8));
+    let list = await service.list(8);
+    same([1, 2, 3, 4], list.map((p) => p.number));
+    same([0, 2, 0, 0], list.map((p) => p.stars));
+    const game = service.gameOf(list[0]);
+    lib.recordPlay(game, { playedAt: '2026-01-05T10:00:00Z', player: lib.currentPlayer, outcome: 'Solved', score: 8, durationMs: 60000, timeLimitMs: null, raysFired: 8 });
+    const second = service.gameOf(list[1]);
+    lib.recordPlay(second, { playedAt: '2026-01-05T10:00:00Z', player: lib.currentPlayer, outcome: 'Solved', score: 14, durationMs: 60000, timeLimitMs: null, raysFired: 14 });
+    list = service.cached(8);
+    same([3, 2, 0, 0], list.map((p) => p.stars), 'local solve counts; the better of the two bests');
+    same(12, list[1].best);
+    same(codes[2], (await service.next(8, codes[0])).code, 'next not solved');
+    same(codes[2], (await service.next(8, codes[3])).code, 'goes round');
+    same(1, calls, 'list loaded once');
+    same(null, numberOf('Game 1'));
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

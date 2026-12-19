@@ -59,6 +59,9 @@ export class Api {
     /** The newest games, each with `leader` (best score by points, or null). */
     latestLeaders(limit = 5) { return this.request('GET', `/leaderboard/latest?limit=${limit}`); }
 
+    /** Premade puzzles (web only): { sizes: [{ size, puzzles }], items } with every puzzle of `size` when given. */
+    puzzles(size = null) { return this.request('GET', `/puzzles${size ? `?size=${size}` : ''}`); }
+
     // ----- rewards (badges) -----
     /** The signed-in user's badges, with `unseen` (not shown yet). */
     myAchievements() { return this.request('GET', '/achievements'); }

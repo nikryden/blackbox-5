@@ -22,6 +22,9 @@ Status: ☐ not started · ◐ in progress · ☑ done. Update the status and th
   same JS solver as the generator), recompute one game or set one by hand; all in the audit log.
 - Stars per solve (puzzles, and any game with a norm): ★ solved · ★★ at or under the norm · ★★★ at
   `min(norm − 3, 75% of norm)` or better (the rush thresholds).
+- Difficulty steps per board size (solver version 2): 8×8 keeps the booklet steps, every other size gets the
+  quarters of its own puzzles (bigger boards need more rays per atom, so one set of steps made them all hard).
+- Guests play puzzles too (stars kept in the browser); the leaderboards and rewards need an account.
 - Puzzle atoms on the biggest boards are kept low so the generator finishes (the solver needs minutes for 15×15
   with 12 atoms): 13×13 5–10 · 14×14 6–10 · 15×15 6–10. Other sizes use the random-game ranges.
 - Board sizes, solver and admin norms are live (deployed 2026-12-18). The pull request for `home-and-rewards` waits
@@ -40,7 +43,7 @@ Status: ☐ not started · ◐ in progress · ☑ done. Update the status and th
 | 2 | Size foundation: `Geometry(n)` in JS + PHP, new code format, migration 004 (sizes **and** norm columns), fixtures per size, app callers filtered | L | ☑ |
 | 3 | Sizes in the UI: random game, editor, library, leaderboards, size badges | M | ☑ |
 | 4 | Solver: uniqueness check + M + norm (JS, `core/solver.js`); calibrate slack on the booklet; admin "compute missing norms" | L | ☑ |
-| 5 | 5000 puzzles: `dev/make-puzzles.mjs` → `private/sql/puzzles.sql`; Puzzles page; stars per solve | M | ☐ |
+| 5 | 5000 puzzles: `dev/make-puzzles.mjs` → `private/sql/puzzles.sql`; Puzzles page; stars per solve | M | ☑ |
 | 6 | Discovery reward | M | ☐ |
 | 7 | Rush mode (`rush_runs`, `rush_games`, API, view, leaderboards, badges) | L | ☐ |
 | 8 | Extras: daily puzzle, paid hints, replay after the game, share card | M each | ☐ |
@@ -196,6 +199,42 @@ back but the summary); 4b admin page and `POST /admin/games/norms`.
   with the real CSP: 80 booklet games in ~10 s (game 80 not fair), a 10×10 with 7 atoms in under a second.
   **Production:** open Games → Norms and press Start once after deploying (booklet games get fair, M, difficulty).
   Next: phase 5 (5000 puzzles).
+- Phase 5 (2026-12-18): done. **Maker** `dev/make-puzzles.mjs` (worker_threads, every core; `--workers N`, `--per N`
+  trial into `dev/out/trial.jsonl`, `--sql` only writes the SQL, `--partial` writes it before all are made, for
+  trying the pages). Every slot has its own seed (`puzzle:size:slot:attempt`), so a run always makes the same puzzles;
+  finished slots go to `dev/out/puzzles.jsonl` (git-ignored), so a stopped run goes on where it stopped. Per size
+  (`PUZZLES_PER_SIZE`): 6–7 350, 8 2000, 9–10 400, 11–12 350, 13 300, 14–15 250; atoms as decided (13–15: 5/6–10),
+  booklet codes skipped, big boards first. The full run took about 4 hours on 10 threads (CPU per puzzle, mean:
+  15×15 209 s, 14×14 158 s, 13×13 80 s, 12×12 59 s, 11×11 22 s, 10×10 7 s, smaller ≤ 2 s). Difficulty 1/2/3/4 per
+  size comes out near a quarter each (8×8 with the booklet steps: 445/630/491/434).
+  Each puzzle keeps `perAtom` (rays per atom of a random firing order, the mean of the first 5 orders); at the end
+  the maker sets the difficulty from per-size quarters of these (8×8: the booklet steps) and checks that
+  `DIFFICULTY_STEPS_BY_SIZE` in `core/solver.js` holds the same steps; if not it prints the table to paste, and
+  `--sql` is run again. **Solver version 2** (`difficultySteps(n)`, `levelFor`, `difficultyFor(average, atoms,
+  size)`): only the difficulty of boards other than 8×8 changed; M and norms are as in version 1. Games computed with
+  version 1 on other sizes keep the old difficulty until recomputed (Recompute on the game page).
+  Output `private/sql/puzzles.sql`: rows of 250, per size easy to hard (difficulty, norm, atoms, code), named
+  "Puzzle 8×8 #n"; `ON DUPLICATE KEY UPDATE` only gives a puzzle row its name back (a player's game stays theirs).
+  **Import:** admin Games → Norms → "Import puzzles" (`POST /admin/games/puzzles/import`, `AdminNorms` now gets the
+  sql dir; audit `puzzles.import`). **API:** `GET /api/v1/puzzles` → `{ sizes: [{size, puzzles}], size, items }`;
+  with `?size=N` every puzzle (code, name, atoms, norm, difficulty, solvers, best = the signed-in player's best),
+  ordered by name length, then name (= the number). Apps get nothing. `/sync` for the web leaves out puzzles the user
+  never played (else the library would get thousands); `Site.php` serves `/puzzles`. **Web:** `core/stars.js`
+  (`threeStarScore`, `starsFor`, `starText`, `nextStarScore`; rush can use the same thresholds), `puzzles.js`
+  (`PuzzleService`: list per size cached, stars = best of server and this browser, `next(size, code)`, `gameOf`),
+  `views/puzzles.js` (`/puzzles?size=N`: board, difficulty, show all / not solved / under 3 stars, "Play next
+  puzzle", tiles of 120 with "Show more", difficulty colour on the left). Library: `GameOrigin.Puzzle`, games keep
+  `norm` and `difficulty` (from `addPuzzle`, `mergeOnline`; cleared by `changeLayout`), setting `puzzleSize`; puzzle
+  plays never upload the game. Game page: norm and difficulty in the subtitle, star goal under the player, stars on
+  the result card, "Next puzzle ›" (and "All N×N puzzles") instead of "Play next game" after a puzzle; puzzles are
+  untimed. Home: Puzzles tile. **Guests** play puzzles too: their stars stay in the guest library of this browser
+  (not carried over at sign-in); the Puzzles page and the result card say that signing in puts them on the
+  leaderboards and earns rewards. Tests: JS (stars, library puzzles,
+  PuzzleService), API (`/puzzles`, best and solvers, apps get none, web sync), admin (import twice, every puzzle fair
+  with a norm). Checked with Playwright in the dev stack (guest, signed in, phone).
+  **Production:** upload the server files with `sql/puzzles.sql` (no migration), then Games → Norms → Import
+  puzzles, then Start (compute missing norms).
+  Next: the pull request for `home-and-rewards`, then phase 6 (discovery reward).
 
 ## Bringing it to the app later
 
@@ -207,5 +246,6 @@ What the desktop app (`src/BlackBox`, `src/BlackBox.Core`) would need for each f
   64-bit one (8×8 codes must stay identical); `RayTracer.cs`, `GameSession.cs`; board XAML from a fixed 10×10 grid to
   `n+2`. Then the server can stop filtering sized games for app callers (`size = 8` filter in `Api.php`).
 - **Norm, stars, puzzles** — read `norm`, `difficulty` from the game JSON (the app ignores unknown fields today);
-  ask the server for `type = Puzzle` games (excluded from `/sync` for apps now).
+  port `core/stars.js`; a puzzles view on `GET /puzzles` (empty for apps now: drop the `appFilter` there, and only
+  8×8 puzzles until the app has board sizes).
 - **Discovery, rush** — new API calls; badge texts already come from the server.

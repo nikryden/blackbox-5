@@ -238,4 +238,25 @@ function runAdminTests(string $base, Db $db, Browser $admin, string $adminPasswo
         check(str_contains($page, '10×10'), 'games list shows the board');
         $db->run('DELETE FROM games WHERE code IN (?, ?)', [$booklet, $sized]);
     });
+
+    test('puzzles: import sql/puzzles.sql, twice', function () use ($admin, $db) {
+        $file = dirname(__DIR__) . '/sql/puzzles.sql';
+        [, $page] = $admin->get('/admin/games/norms');
+        check(str_contains($page, 'Import puzzles'), 'the norms page has the import');
+        if (!is_file($file)) {
+            check(str_contains($page, 'is not on the server'), 'without the file the page says so');
+            return;
+        }
+        $inFile = substr_count((string)file_get_contents($file), "', 'Puzzle', ");
+        $audits = fn() => (int)$db->value("SELECT COUNT(*) FROM audit_log WHERE action = 'puzzles.import'");
+        $auditsBefore = $audits();
+        $admin->post('/admin/games/puzzles/import', [], csrfFrom: '/admin/games/norms');
+        $count = fn() => (int)$db->value("SELECT COUNT(*) FROM games WHERE type = 'Puzzle'");
+        check($count() >= $inFile - 5, "puzzles imported ({$count()} of $inFile)");
+        same(0, (int)$db->value("SELECT COUNT(*) FROM games WHERE type = 'Puzzle' AND (norm IS NULL OR fair <> 1 OR norm_source <> 'computed')"), 'every puzzle is fair with a norm');
+        $before = $count();
+        $admin->post('/admin/games/puzzles/import', [], csrfFrom: '/admin/games/norms');
+        same($before, $count(), 'a second import adds nothing');
+        same($auditsBefore + 2, $audits(), 'imports audited');
+    });
 }

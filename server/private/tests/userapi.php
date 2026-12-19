@@ -194,7 +194,7 @@ function runUserApiTests(string $base, Db $db, array $fixtures): void
         same('carol', $board['items'][0]['playerName']);
     });
 
-    test('web: other board sizes and puzzles are played on the web; apps never see them', function () use ($web, $app, $db) {
+    test('web: other board sizes and puzzles are played on the web; apps never see them', function () use ($web, $app, $db, $base) {
         $sized = json_decode((string)file_get_contents(__DIR__ . '/fixtures-sizes.json'), true)['layouts'];
         $ten = array_values(array_filter($sized, fn($f) => $f['size'] === 10))[1];
         [$status, $game] = $web->call('POST', '/games', ['code' => $ten['code'], 'name' => 'Big board', 'type' => 'Created']);
@@ -215,7 +215,8 @@ function runUserApiTests(string $base, Db $db, array $fixtures): void
 
         // An 8x8 puzzle (premade, web only).
         $puzzle = \BlackBox\Server\Game\Layout::fromCells([[1, 0], [6, 2], [3, 5], [0, 7], [7, 6]])->code();
-        $db->run("INSERT INTO games (code, name, type, size, atoms, created_at, updated_at) VALUES (?, 'Puzzle test', 'Puzzle', 8, 5, NOW(3), NOW(3))", [$puzzle]);
+        $db->run("INSERT INTO games (code, name, type, size, atoms, norm, norm_rays, difficulty, fair, norm_source, created_at, updated_at)
+                  VALUES (?, 'Puzzle test', 'Puzzle', 8, 5, 12, 4, 2, 1, 'computed', NOW(3), NOW(3))", [$puzzle]);
 
         same(1, $web->call('GET', '/games?size=10&q=' . urlencode('Big board'))[1]['total'], 'the web finds it');
         same(1, $web->call('GET', '/games?type=Puzzle&q=' . urlencode('Puzzle test'))[1]['total'], 'the web finds puzzles');
@@ -236,6 +237,27 @@ function runUserApiTests(string $base, Db $db, array $fixtures): void
         check(in_array($ten['code'], $latest, true), 'the web front page shows the new 10x10 game');
         check(!in_array($puzzle, $latest, true), 'puzzles are not "latest games"');
         check(!in_array($ten['code'], array_column($app->call('GET', '/leaderboard/latest?limit=20')[1]['items'], 'code'), true), 'nor for apps');
+
+        // The Puzzles page: counts per size, then every puzzle of a size with the player's best score.
+        [$status, $list] = $web->call('GET', '/puzzles');
+        same(200, $status);
+        check(in_array(['size' => 8, 'puzzles' => (int)$db->value("SELECT COUNT(*) FROM games WHERE type = 'Puzzle' AND size = 8")], $list['sizes'], true), 'puzzles per size');
+        same([], $list['items'], 'no size: no list');
+        $find = fn(array $body) => array_values(array_filter($body['items'], fn($p) => $p['code'] === $puzzle))[0] ?? null;
+        $entry = $find($web->call('GET', '/puzzles?size=8')[1]);
+        same(['code' => $puzzle, 'name' => 'Puzzle test', 'atoms' => 5, 'norm' => 12, 'difficulty' => 2, 'solvers' => 0, 'best' => null], $entry);
+        same([], $app->call('GET', '/puzzles')[1]['sizes'], 'apps get no puzzles');
+        same([], $app->call('GET', '/puzzles?size=8')[1]['items']);
+        $webSync = fn() => array_column($web->call('GET', '/sync?pageSize=200')[1]['items'], 'code');
+        check(!in_array($puzzle, $webSync(), true), 'the web library does not get puzzles nobody here played');
+        $guesses = array_map(fn($c) => \BlackBox\Server\Game\Layout::cellName($c[0], $c[1]), [[1, 0], [6, 2], [3, 5], [0, 7], [7, 6]]);
+        [$status, $saved] = $web->call('POST', "/games/$puzzle/scores", ['scoreId' => TestApp::guid(), 'outcome' => 'Solved', 'rays' => [1, 2],
+            'guesses' => $guesses, 'gameTimeMs' => 40000, 'timeLimitSeconds' => null]);
+        same(201, $status, json_encode($saved));
+        $entry = $find($web->call('GET', '/puzzles?size=8')[1]);
+        same([1, $saved['score']], [$entry['solvers'], $entry['best']], 'solved: one solver, and the best score');
+        same(null, $find((new WebPlayer($base))->call('GET', '/puzzles?size=8')[1])['best'], 'a guest has no best');
+        check(in_array($puzzle, $webSync(), true), 'a played puzzle comes into the library');
         $db->run('DELETE FROM games WHERE code IN (?, ?)', [$ten['code'], $puzzle]);
     });
 

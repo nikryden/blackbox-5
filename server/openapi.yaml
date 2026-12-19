@@ -320,7 +320,15 @@ paths:
         - { name: page, in: query, schema: { type: integer, default: 1 } }
         - { name: pageSize, in: query, schema: { type: integer, default: 100, maximum: 200 } }
         - { name: mine, in: query, schema: { type: string, enum: ["1"] }, description: "only games the signed-in user created or played (needs a user)" }
+      description: Apps get only 8x8 Random and Created games. The web gets puzzles only once the signed-in user played them.
       responses: { "200": { description: "{ items: (Game & { scores: Score[] })[], page, pageSize, total }" } }
+  /puzzles:
+    get:
+      summary: The premade puzzles (web only; apps get none), per board size, easy to hard (public)
+      security: [{}]
+      parameters:
+        - { name: size, in: query, schema: { type: integer, minimum: 6, maximum: 15 }, description: "list the puzzles of this board size" }
+      responses: { "200": { description: "{ sizes: [{ size, puzzles }], size, items: [{ code, name, atoms, norm, difficulty, solvers, best }] }; best = the signed-in player's best solved score, or null" } }
   /leaderboard/players:
     get:
       summary: Players ranked by games led (first by points), then games solved (public)

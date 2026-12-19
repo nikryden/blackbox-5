@@ -68,6 +68,7 @@ final class Api
         $r->delete("$p/scores/{id}", fn(Request $q, array $a) => $this->deleteScore($q, $a['id']));
         $r->get("$p/leaderboard/players", fn(Request $q) => $this->standings($q));
         $r->get("$p/leaderboard/latest", fn(Request $q) => $this->latestLeaders($q));
+        $r->get("$p/puzzles", fn(Request $q) => $this->puzzles($q));
         $r->get("$p/players/{id}/achievements", fn(Request $q, array $a) => $this->playerAchievements($q, $a['id']));
         $r->get("$p/achievements", fn(Request $q) => $this->myAchievements($q));
         $r->get("$p/achievements/catalog", fn(Request $q) => $this->achievementCatalog($q));
@@ -508,10 +509,20 @@ final class Api
         // mine=1: only games the signed-in user created or played (the web library of a user).
         $where = $this->appFilter($request);
         $params = [];
+        $user = null;
         if ($request->queryString('mine') === '1') {
             $user = $this->signedInUser($request) ?? throw new HttpError(401, 'Unauthorized', 'Sign in to see your own games.', ['auth' => 'login_required']);
             $where .= ' AND (g.created_by = ? OR EXISTS (SELECT 1 FROM scores m WHERE m.game_code = g.code AND m.player_id = ?))';
             $params = [$user['player_id'], $user['player_id']];
+        }
+        // The web library gets puzzles only once they are played: there are thousands (the Puzzles page lists them).
+        if ($request->header('X-BB-App') === '') {
+            $user ??= $this->signedInUser($request);
+            $where .= $user === null ? " AND g.type <> 'Puzzle'"
+                : " AND (g.type <> 'Puzzle' OR EXISTS (SELECT 1 FROM scores pz WHERE pz.game_code = g.code AND pz.player_id = ?))";
+            if ($user !== null) {
+                $params[] = $user['player_id'];
+            }
         }
         $total = (int)$this->db->value("SELECT COUNT(*) FROM games g WHERE $where", $params);
         $games = $this->db->all(
@@ -554,6 +565,52 @@ final class Api
             fn(array $g) => $this->gameJson($g) + ['leader' => self::topScores($this->db, (string)$g['code'], 'points', 1)[0] ?? null],
             $rows,
         )]);
+    }
+
+    /**
+     * The premade puzzles (web only, docs/plan-web-game.md): how many there are per board size, and with ?size=N every
+     * puzzle of that size, easy to hard, with how many players solved it and the signed-in player's best score
+     * (null when not solved, or not signed in). Apps get none.
+     */
+    private function puzzles(Request $request): Response
+    {
+        $this->reader($request);
+        $filter = $this->appFilter($request);
+        $sizes = array_map(
+            fn(array $row) => ['size' => (int)$row['size'], 'puzzles' => (int)$row['puzzles']],
+            $this->db->all("SELECT g.size, COUNT(*) AS puzzles FROM games g WHERE $filter AND g.type = 'Puzzle' GROUP BY g.size ORDER BY g.size"),
+        );
+        $size = $request->queryInt('size', 0, 0, Layout::MAX_SIZE);
+        $items = [];
+        if ($size > 0) {
+            $solvers = array_column($this->db->all(
+                "SELECT s.game_code, COUNT(DISTINCT s.player_id) AS solvers FROM scores s JOIN games g ON g.code = s.game_code
+                 WHERE g.type = 'Puzzle' AND g.size = ? AND s.outcome = 'Solved' GROUP BY s.game_code",
+                [$size],
+            ), 'solvers', 'game_code');
+            $user = $this->signedInUser($request);
+            $mine = $user === null ? [] : array_column($this->db->all(
+                "SELECT s.game_code, MIN(s.score) AS best FROM scores s JOIN games g ON g.code = s.game_code
+                 WHERE s.player_id = ? AND g.type = 'Puzzle' AND g.size = ? AND s.outcome = 'Solved' GROUP BY s.game_code",
+                [$user['player_id'], $size],
+            ), 'best', 'game_code');
+            // "Puzzle 8×8 #9" before "#10": shorter names first.
+            $rows = $this->db->all(
+                "SELECT g.code, g.name, g.atoms, g.norm, g.difficulty FROM games g
+                 WHERE $filter AND g.type = 'Puzzle' AND g.size = ? ORDER BY CHAR_LENGTH(g.name), g.name, g.code",
+                [$size],
+            );
+            $items = array_map(fn(array $g) => [
+                'code' => $g['code'],
+                'name' => $g['name'],
+                'atoms' => (int)$g['atoms'],
+                'norm' => $g['norm'] === null ? null : (int)$g['norm'],
+                'difficulty' => $g['difficulty'] === null ? null : (int)$g['difficulty'],
+                'solvers' => (int)($solvers[$g['code']] ?? 0),
+                'best' => isset($mine[$g['code']]) ? (int)$mine[$g['code']] : null,
+            ], $rows);
+        }
+        return Response::json(['sizes' => $sizes, 'size' => $size > 0 ? $size : null, 'items' => $items]);
     }
 
     // ----- rewards (badges); the rules are in Game/Achievements.php -----
