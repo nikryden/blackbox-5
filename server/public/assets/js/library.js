@@ -1,8 +1,10 @@
 // Port of src/BlackBox.Core/Library/GameLibrary.cs and SavedGame.cs: every saved game with its play history,
 // and the settings, kept in the browser (localStorage). Guests have one library; each signed-in user has their own.
-import { Layout, MAX_ATOMS, MIN_ATOMS } from './core/layout.js';
+import { SIZE, isBoardSize } from './core/board.js';
+import { Layout, MIN_ATOMS, maxAtoms } from './core/layout.js';
 
-export const GameOrigin = Object.freeze({ Created: 'Created', Random: 'Random', Imported: 'Imported', Legacy: 'Legacy', Online: 'Online' });
+// Puzzle: a premade puzzle from the server (web only, docs/plan-web-game.md).
+export const GameOrigin = Object.freeze({ Created: 'Created', Random: 'Random', Imported: 'Imported', Legacy: 'Legacy', Online: 'Online', Puzzle: 'Puzzle' });
 export const MAX_PLAYER_NAME = 40;
 const VERSION = 1;
 
@@ -18,6 +20,13 @@ export function defaultSettings() {
         musicEnabled: true,
         musicVolume: 0.3,
         sounds: {},  // effect -> { source: "builtin:Name" | "file:name" | "none", volume }
+        // Web only (docs/plan-web-game.md): looks and tips.
+        detourTheme: 'numbers',
+        atomStyle: 'classic',
+        showTips: true,
+        tipIndex: -1,
+        randomBoardSize: SIZE, // board for new random games (6..15)
+        puzzleSize: SIZE, // board shown on the Puzzles page
     };
 }
 
@@ -29,12 +38,19 @@ export function uuid() {
     const hex = [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
     return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
+/** A game's norm (the score to beat) and difficulty (1-4) from the server, null when it has none. Web only. */
+const normOf = (g) => ({
+    norm: Number.isInteger(g?.norm) && g.norm > 0 ? g.norm : null,
+    difficulty: Number.isInteger(g?.difficulty) && g.difficulty >= 1 && g.difficulty <= 4 ? g.difficulty : null,
+});
 const eq = (a, b) => String(a ?? '').toLowerCase() === String(b ?? '').toLowerCase();
 const time = (iso) => (iso ? Date.parse(iso) : 0);
 
 // ----- one game (SavedGame) -----
 
 export const atomCount = (game) => Layout.parse(game.code).count;
+/** The game's board size (8 for classic games). */
+export const boardSize = (game) => Layout.sizeOfCode(game.code) ?? SIZE;
 export const displayCode = (game) => Layout.formatCode(game.code);
 export const playCount = (game) => game.plays.length;
 export const solvedCount = (game) => game.plays.filter((p) => p.outcome === 'Solved').length;
@@ -108,10 +124,12 @@ export class Library {
             }
         }
         this.settings = { ...defaultSettings(), ...(data?.settings ?? {}) };
+        if (!isBoardSize(this.settings.randomBoardSize)) this.settings.randomBoardSize = SIZE;
+        if (!isBoardSize(this.settings.puzzleSize)) this.settings.puzzleSize = SIZE;
         this.games = (data?.games ?? []).filter((g) => g && Layout.tryParse(g.code)).map((g) => ({
             id: g.id ?? uuid(), name: String(g.name ?? ''), code: g.code, origin: g.origin ?? GameOrigin.Imported,
             createdAt: g.createdAt ?? new Date().toISOString(), author: g.author ?? '', plays: Array.isArray(g.plays) ? g.plays : [],
-            onServer: !!g.onServer,
+            onServer: !!g.onServer, ...normOf(g),
         }));
         this.#normalizePlayers();
         return this;
@@ -150,7 +168,7 @@ export class Library {
     /** An error message if this layout can't be saved as a new game, or null when it can. */
     validateLayout(layout, except = null) {
         if (layout.count < MIN_ATOMS) return 'Place at least one atom.';
-        if (layout.count > MAX_ATOMS) return `Use at most ${MAX_ATOMS} atoms.`;
+        if (layout.count > maxAtoms(layout.size)) return `Use at most ${maxAtoms(layout.size)} atoms.`;
         const existing = this.findByLayout(layout);
         if (existing && existing !== except) return `This layout is already saved as "${existing.name}".`;
         return null;
@@ -171,6 +189,25 @@ export class Library {
     /** Adds a game from a shared code. If the layout is already saved, returns the existing game. */
     import(layout, name = null) {
         return this.findByLayout(layout) ?? this.#add(this.uniqueName(name && name.trim() ? name.trim() : 'Imported game'), layout, GameOrigin.Imported);
+    }
+
+    /**
+     * The saved game for a premade puzzle (an item of GET /puzzles), added if it is new. A game already saved with
+     * these atoms becomes the puzzle (it keeps its name and plays) and gets the puzzle's norm.
+     */
+    addPuzzle(puzzle) {
+        const layout = Layout.parse(puzzle.code);
+        let game = this.findByLayout(layout);
+        if (!game) {
+            game = { id: uuid(), name: this.uniqueName(puzzle.name), code: layout.code, origin: GameOrigin.Puzzle,
+                createdAt: new Date().toISOString(), author: '', plays: [], onServer: true, ...normOf(puzzle) };
+            this.games.push(game);
+            return game;
+        }
+        if (game.origin !== GameOrigin.Created) game.origin = GameOrigin.Puzzle;
+        game.onServer = true;
+        Object.assign(game, normOf(puzzle));
+        return game;
     }
 
     /** The saved game for a random layout, added as "Random #n" if it is new. */
@@ -195,6 +232,8 @@ export class Library {
         game.code = layout.code;
         game.plays = [];
         game.onServer = false;
+        game.norm = null; // the norm was for the old atoms
+        game.difficulty = null;
     }
 
     delete(game) {
@@ -273,15 +312,17 @@ export class Library {
             let remoteName = (remote.name ?? '').trim() || 'Online game';
             if (remoteName.length > 60) remoteName = remoteName.slice(0, 60);
             if (!game) {
-                game = { id: uuid(), name: this.uniqueName(remoteName), code: layout.code, origin: GameOrigin.Online,
+                game = { id: uuid(), name: this.uniqueName(remoteName), code: layout.code,
+                    origin: remote.type === 'Puzzle' ? GameOrigin.Puzzle : GameOrigin.Online,
                     createdAt: remote.createdAt ?? new Date().toISOString(), author: remote.createdBy?.name ?? '', plays: [], onServer: true };
                 this.games.push(game);
                 gamesAdded++;
-            } else if (game.origin === GameOrigin.Online) {
+            } else if (game.origin === GameOrigin.Online || game.origin === GameOrigin.Puzzle) {
                 // Someone else's game: follow renames on the server.
                 if (game.name !== remoteName && !this.nameExists(remoteName, game)) game.name = remoteName;
                 game.author = remote.createdBy?.name ?? game.author;
             }
+            if ('norm' in remote) Object.assign(game, normOf(remote));
             const serverIds = new Set((remote.scores ?? []).map((s) => s.id));
             const before = game.plays.length;
             game.plays = game.plays.filter((p) => !(p.fromOnline && p.onlineId != null && !serverIds.has(p.onlineId)));
@@ -313,7 +354,8 @@ export class Library {
         }
         if (complete) {
             // Someone else's games that are gone from the server (and were never played here) go too.
-            for (const game of this.games.filter((g) => g.origin === GameOrigin.Online && !onServer.has(g.code))) {
+            const fromServer = (g) => g.origin === GameOrigin.Online || g.origin === GameOrigin.Puzzle;
+            for (const game of this.games.filter((g) => fromServer(g) && !onServer.has(g.code))) {
                 const before = game.plays.length;
                 game.plays = game.plays.filter((p) => !p.fromOnline);
                 playsRemoved += before - game.plays.length;
@@ -404,7 +446,7 @@ export class Library {
         const layoutError = this.validateLayout(layout);
         if (layoutError) throw new LibraryError(layoutError);
         const game = { id: uuid(), name: name.trim(), code: layout.code, origin, createdAt: new Date().toISOString(),
-            author: this.settings.playerName, plays: [], onServer: false };
+            author: this.settings.playerName, plays: [], onServer: false, norm: null, difficulty: null };
         this.games.push(game);
         return game;
     }

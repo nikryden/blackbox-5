@@ -5,7 +5,9 @@ import { SoundEffect } from './audio/catalog.js';
 import { Layout } from './core/layout.js';
 import { Library } from './library.js';
 import { OnlineService } from './online.js';
+import { PuzzleService } from './puzzles.js';
 import { accountPrompt, confirm, h, icon, toast } from './ui.js';
+import { applyLooks } from './board-view.js';
 import { editorPage } from './views/editor.js';
 import { gamePage } from './views/game.js';
 import { guidePage } from './views/guide.js';
@@ -13,6 +15,7 @@ import { homePage } from './views/home.js';
 import { leaderboardsPage } from './views/leaderboards.js';
 import { libraryPage } from './views/library.js';
 import { lockedPage } from './views/locked.js';
+import { puzzlesPage } from './views/puzzles.js';
 import { rewardsPage } from './views/rewards.js';
 import { settingsPage } from './views/settings.js';
 
@@ -23,14 +26,16 @@ const user = boot.user; // { userId, username, playerId } or null
 const library = new Library(user ? `blackbox.library.user.${user.userId}` : 'blackbox.library.guest').load();
 if (user) library.useAccount(user.username);
 library.save();
+applyLooks(library.settings);
 
 const api = new Api(base, boot.csrf);
 const online = new OnlineService(api, library, user, toast);
+const puzzles = new PuzzleService(api, library);
 const sounds = new SoundService(() => library.settings, `${base}/assets`, boot.musicTracks ?? []);
 
 /** Everything a page needs. */
 const app = {
-    base, boot, user, library, api, online, sounds,
+    base, boot, user, library, api, online, sounds, puzzles,
     /** Not signed in (on a site with accounts): only random games. */
     isGuest: !!boot.accounts && !user,
     /** True when the player may use `what`; for a guest it shows the "needs a free account" dialog and returns false. */
@@ -46,8 +51,9 @@ const app = {
         pending = { layout, game, timeLimitMs };
         navigate('/play/game');
     },
-    playRandom(atomCount, timeLimitMs) {
-        app.play(Layout.random(atomCount), null, timeLimitMs);
+    /** A new random layout with `atomCount` atoms on a `size`×`size` board (default 8×8). */
+    playRandom(atomCount, timeLimitMs, size = 8) {
+        app.play(Layout.random(atomCount, size), null, timeLimitMs);
     },
     url: (path) => base + path,
 };
@@ -64,7 +70,7 @@ const routes = [
         pending = null;
         return gamePage(app, layout, game, timeLimitMs);
     }],
-    [/^\/play\/([A-Za-z0-9-]{13,20})$/, (code) => {
+    [/^\/play\/([A-Za-z0-9-]{13,28})$/, (code) => {
         // A shared link: add the code to the library and play it.
         const layout = Layout.tryParse(code);
         if (!layout) return null;
@@ -80,6 +86,7 @@ const routes = [
     [/^\/settings$/, () => settingsPage(app)],
     [/^\/guide$/, () => guidePage(app)],
     [/^\/rewards$/, () => rewardsPage(app)],
+    [/^\/puzzles$/, () => puzzlesPage(app, Number(new URLSearchParams(location.search).get('size')) || null)],
 ];
 
 function lockedLibrary() {

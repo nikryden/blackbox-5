@@ -2,7 +2,9 @@
 // the sound for each game event. Changes are saved at once.
 import { SoundEffect, defaultFor, effectDescription, effectTitle, soundName } from '../audio/catalog.js';
 import { BuiltInSound } from '../audio/synth.js';
-import { button, confirm, fill, h, icon, info, prompt, select } from '../ui.js';
+import { applyLooks, detourColor, detourLabel } from '../board-view.js';
+import { ATOM_STYLES, DETOUR_THEMES, rainbowHue } from '../looks.js';
+import { button, confirm, fill, field, h, icon, info, prompt, select } from '../ui.js';
 import { syncBar } from './syncbar.js';
 
 export function settingsPage(app) {
@@ -67,6 +69,39 @@ export function settingsPage(app) {
                 h('div.row', h('a.btn.accent', { href: app.url('/login?next=%2Fsettings') }, 'Sign in'),
                     app.boot.registrationOpen ? h('a.btn', { href: app.url('/register') }, 'Create account') : null));
     }
+
+    // ----- look (web only): atom style, detour markers, tips -----
+    const preview = h('div.look-preview', { 'aria-hidden': 'true' });
+    function renderPreview() {
+        const grid = h('div.board-grid');
+        for (let i = 0; i < 5; i++) {
+            const c = h('span.cell', { dataset: { state: 'guess' } }, h('span.atom'));
+            c.style.setProperty('--hue', String(rainbowHue(i, i)));
+            grid.append(c);
+        }
+        for (let n = 1; n <= 5; n++) {
+            const label = h('span.label');
+            const port = h('span.port.detour', h('span.disc'), label);
+            port.style.setProperty('--detour', detourColor(n));
+            detourLabel(label, n, s.detourTheme);
+            grid.append(port);
+        }
+        fill(preview, grid);
+    }
+    const changeLook = (key) => (v) => { s[key] = v; applyLooks(s); renderPreview(); app.save(); };
+    const tipsOn = h('input', { type: 'checkbox', checked: s.showTips !== false });
+    tipsOn.addEventListener('change', () => { s.showTips = tipsOn.checked; app.save(); });
+    const lookCard = h('section.card',
+        h('h2.section-title', 'Look'),
+        h('div.grid2',
+            field('Your atoms', select(Object.entries(ATOM_STYLES).map(([value, label]) => ({ label, value })), s.atomStyle ?? 'classic',
+                changeLook('atomStyle'), { 'aria-label': 'Atom style' })),
+            field('Detour markers', select(Object.entries(DETOUR_THEMES).map(([value, t]) => ({ label: t.label, value })), s.detourTheme ?? 'numbers',
+                changeLook('detourTheme'), { 'aria-label': 'Detour markers' }))),
+        preview,
+        h('p.muted.small.mt4', 'Both ends of a detour get the same colour and symbol. After a game, right atoms are still green and missed atoms amber.'),
+        h('label.check.mt10', tipsOn, 'Show a tip when a game starts'));
+    renderPreview();
 
     // ----- music -----
     let listening = false;
@@ -191,7 +226,7 @@ export function settingsPage(app) {
         h('a.btn.link.back-link', { href: app.url('/play'), 'data-link': '' }, '‹ Menu'),
         h('h1.page-title', 'Settings'),
         h('p.muted.mb20', 'Changes are saved automatically.'),
-        h('div.stack', playersCard, onlineCard, musicCard, effectsCard));
+        h('div.stack', playersCard, onlineCard, lookCard, musicCard, effectsCard));
 
     return {
         el,

@@ -1,5 +1,7 @@
 // Small UI toolkit for the web game: building elements, dialogs (like the app's InputDialog and message boxes),
 // the toast, the Points/Time switch, leaderboard rows and the text formats from ViewModels/Common.cs.
+import { MAX_SIZE, MIN_SIZE, SIZE } from './core/board.js';
+import { randomAtomChoices } from './core/layout.js';
 
 /** h('div.card', { onclick }, child, ...) — tag with optional .classes; attrs: on* = listeners, class, text, ... */
 export function h(spec, attrs = {}, ...children) {
@@ -146,13 +148,18 @@ export const isDialogOpen = () => dialogOpen !== null;
 // ----- toast: a short message at the top for 10 seconds -----
 
 let toastTimer = null;
-export function toast(message) {
+/**
+ * @param {string|Node} message
+ * @param {{ ms?: number, actions?: { label: string, onClick: () => void }[] }} options buttons close the toast first
+ */
+export function toast(message, { ms = 10000, actions = [] } = {}) {
     document.querySelector('.toast')?.remove();
     clearTimeout(toastTimer);
-    const el = h('div.toast', { role: 'status', 'aria-live': 'polite' }, h('span', message),
+    const el = h('div.toast', { role: 'status', 'aria-live': 'polite' }, h('span.toast-text', message),
+        actions.map((a) => button(a.label, () => { el.remove(); a.onClick(); }, 'link small toast-action')),
         button('✕', () => el.remove(), 'link', { 'aria-label': 'Close' }));
     document.body.append(el);
-    toastTimer = setTimeout(() => el.remove(), 10000);
+    toastTimer = setTimeout(() => el.remove(), ms);
 }
 
 export async function copyText(text) {
@@ -207,7 +214,19 @@ export function outcomeText(outcome) {
 }
 
 export function originText(origin) {
-    return { Created: 'Created', Random: 'Random', Imported: 'Imported', Legacy: '2012 version', Online: 'Online' }[origin] ?? origin;
+    return { Created: 'Created', Random: 'Random', Imported: 'Imported', Legacy: '2012 version', Online: 'Online', Puzzle: 'Puzzle' }[origin] ?? origin;
+}
+
+/** Puzzle difficulty 1-4 (web only). */
+export const DIFFICULTIES = Object.freeze(['Easy', 'Medium', 'Hard', 'Expert']);
+export const difficultyText = (d) => DIFFICULTIES[d - 1] ?? 'Unrated';
+/** "Norm 12 · Medium" for a game with a norm, else null. */
+export const normText = (game) => (game?.norm ? `Norm ${game.norm}${game.difficulty ? ` · ${difficultyText(game.difficulty)}` : ''}` : null);
+
+/** Stars of a solve (web only): "★★☆", with the count for screen readers. */
+export function starsTag(stars, extra = '') {
+    return h(`span.stars${extra}`, { role: 'img', 'aria-label': stars === 1 ? '1 star of 3' : `${stars} stars of 3`, title: stars === 1 ? '1 star' : `${stars} stars` },
+        ...[1, 2, 3].map((i) => h(i <= stars ? 'span.star.on' : 'span.star', '★')));
 }
 
 const pad2 = (n) => String(n).padStart(2, '0');
@@ -238,6 +257,15 @@ export function relative(iso) {
 /** Time modes (TimeOption). */
 export const TIME_OPTIONS = [0, 1, 2, 3, 5, 10].map((minutes) => ({ value: minutes, label: minutes === 0 ? 'No time limit' : `${minutes} min` }));
 export const ATOM_COUNTS = [3, 4, 5, 6, 7, 8];
+/** "10×10". */
+export const sizeText = (n) => `${n}×${n}`;
+/** Board sizes for a <select> (web only: 6×6 to 15×15; 8×8 is the classic board). */
+export const SIZE_OPTIONS = Array.from({ length: MAX_SIZE - MIN_SIZE + 1 }, (_, i) => MIN_SIZE + i)
+    .map((n) => ({ value: n, label: sizeText(n) }));
+/** Atom counts for a new random game on an n×n board, for a <select>. */
+export const atomOptions = (n) => randomAtomChoices(n).map((k) => ({ label: String(k), value: k }));
+/** A small "10×10" tag next to a game's name; nothing for the classic 8×8 board unless `always`. */
+export const sizeTag = (n, always = false) => (n === SIZE && !always ? null : h('span.size-tag', { title: `${sizeText(n)} board` }, sizeText(n)));
 export const minutesToMs = (minutes) => (minutes ? minutes * 60000 : null);
 
 /** Inline SVG icons (stand-ins for Segoe Fluent Icons). */
@@ -255,6 +283,7 @@ export function icon(name) {
         edit: 'M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4',
         delete: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10 11v6M14 11v6',
         play: 'M7 5l12 7-12 7z',
+        star: 'M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z',
         library: 'M4 4h4v16H4zM10 4h4v16h-4zM16.5 5.2l3.8 1-3.9 14.6-3.8-1z',
         reset: 'M4 12a8 8 0 1 0 2.3-5.7L4 8.6M4 4v4.6h4.6',
     };

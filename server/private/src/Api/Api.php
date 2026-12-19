@@ -68,6 +68,7 @@ final class Api
         $r->delete("$p/scores/{id}", fn(Request $q, array $a) => $this->deleteScore($q, $a['id']));
         $r->get("$p/leaderboard/players", fn(Request $q) => $this->standings($q));
         $r->get("$p/leaderboard/latest", fn(Request $q) => $this->latestLeaders($q));
+        $r->get("$p/puzzles", fn(Request $q) => $this->puzzles($q));
         $r->get("$p/players/{id}/achievements", fn(Request $q, array $a) => $this->playerAchievements($q, $a['id']));
         $r->get("$p/achievements", fn(Request $q) => $this->myAchievements($q));
         $r->get("$p/achievements/catalog", fn(Request $q) => $this->achievementCatalog($q));
@@ -228,21 +229,26 @@ final class Api
     private function listGames(Request $request): Response
     {
         $this->reader($request);
-        $where = ['1 = 1'];
+        $where = [$this->appFilter($request)];
         $params = [];
 
         $type = $request->queryString('type');
         if ($type !== '') {
-            if (!in_array($type, ['Random', 'Created'], true)) {
-                throw HttpError::validation(['type' => 'Use Random or Created.']);
+            if (!in_array($type, self::GAME_TYPES, true)) {
+                throw HttpError::validation(['type' => 'Use Random, Created or Puzzle.']);
             }
             $where[] = 'g.type = ?';
             $params[] = $type;
         }
-        $atoms = $request->queryInt('atoms', 0, 0, Layout::MAX_ATOMS);
+        $atoms = $request->queryInt('atoms', 0, 0, Layout::MAX_ATOMS_ANY);
         if ($atoms > 0) {
             $where[] = 'g.atoms = ?';
             $params[] = $atoms;
+        }
+        $size = $request->queryInt('size', 0, 0, Layout::MAX_SIZE);
+        if ($size > 0) {
+            $where[] = 'g.size = ?';
+            $params[] = $size;
         }
         $creator = Validate::guid($request->queryString('createdBy'));
         if ($creator !== null) {
@@ -310,8 +316,8 @@ final class Api
         $this->awardBefore($caller, $player);
         try {
             $this->db->run(
-                'INSERT INTO games (code, name, type, atoms, created_by, app_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-                [$code, $name, $type, $layout->count(), $player['id'], $caller->appId(), now(), now()],
+                'INSERT INTO games (code, name, type, size, atoms, created_by, app_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                [$code, $name, $type, $layout->size(), $layout->count(), $player['id'], $caller->appId(), now(), now()],
             );
         } catch (\PDOException $e) {
             if ($e->getCode() !== '23000') {
@@ -377,12 +383,13 @@ final class Api
             'scoreId' => $clientId === null ? 'A GUID is required.' : null,
             'playerId' => $playerId === null && $caller->user === null ? 'A GUID is required.' : null,
             'outcome' => !in_array($outcome, Scorer::OUTCOMES, true) ? 'Use Solved, Failed, TimedOut or GaveUp.' : null,
-            'rays' => !is_array($rays) || !array_is_list($rays) || count($rays) > 32 || array_filter($rays, fn($v) => !is_int($v)) !== []
-                ? 'A list of at most 32 port numbers is required.' : null,
-            'guesses' => !is_array($guesses) || !array_is_list($guesses) || count($guesses) > Layout::MAX_ATOMS || array_filter($guesses, fn($v) => !is_string($v)) !== []
+            // The board's own limits (4 ports per row, its atom count) are checked by the Scorer.
+            'rays' => !is_array($rays) || !array_is_list($rays) || count($rays) > 4 * Layout::MAX_SIZE || array_filter($rays, fn($v) => !is_int($v)) !== []
+                ? 'A list of port numbers (each fired once) is required.' : null,
+            'guesses' => !is_array($guesses) || !array_is_list($guesses) || count($guesses) > Layout::MAX_ATOMS_ANY || array_filter($guesses, fn($v) => !is_string($v)) !== []
                 ? 'A list of cell names (e.g. "B2") is required.' : null,
             'checks' => !is_array($checks) || !array_is_list($checks) || count($checks) > 100
-                || array_filter($checks, fn($c) => !is_array($c) || !array_is_list($c) || count($c) > Layout::MAX_ATOMS) !== []
+                || array_filter($checks, fn($c) => !is_array($c) || !array_is_list($c) || count($c) > Layout::MAX_ATOMS_ANY) !== []
                 ? 'A list (at most 100) of the guesses at each wrong check is required.' : null,
             'gameTimeMs' => !is_int($timeMs) || $timeMs <= 0 || $timeMs > 86_400_000 ? 'Milliseconds, 1 to 86400000.' : null,
             'timeLimitSeconds' => $limitS !== null && (!is_int($limitS) || $limitS < 10 || $limitS > 3600) ? 'Seconds (10-3600) or null.' : null,
@@ -500,12 +507,22 @@ final class Api
         $pageSize = $request->queryInt('pageSize', 100, 1, 200);
         $page = $request->queryInt('page', 1, 1, 100000);
         // mine=1: only games the signed-in user created or played (the web library of a user).
-        $where = '1 = 1';
+        $where = $this->appFilter($request);
         $params = [];
+        $user = null;
         if ($request->queryString('mine') === '1') {
             $user = $this->signedInUser($request) ?? throw new HttpError(401, 'Unauthorized', 'Sign in to see your own games.', ['auth' => 'login_required']);
-            $where = '(g.created_by = ? OR EXISTS (SELECT 1 FROM scores m WHERE m.game_code = g.code AND m.player_id = ?))';
+            $where .= ' AND (g.created_by = ? OR EXISTS (SELECT 1 FROM scores m WHERE m.game_code = g.code AND m.player_id = ?))';
             $params = [$user['player_id'], $user['player_id']];
+        }
+        // The web library gets puzzles only once they are played: there are thousands (the Puzzles page lists them).
+        if ($request->header('X-BB-App') === '') {
+            $user ??= $this->signedInUser($request);
+            $where .= $user === null ? " AND g.type <> 'Puzzle'"
+                : " AND (g.type <> 'Puzzle' OR EXISTS (SELECT 1 FROM scores pz WHERE pz.game_code = g.code AND pz.player_id = ?))";
+            if ($user !== null) {
+                $params[] = $user['player_id'];
+            }
         }
         $total = (int)$this->db->value("SELECT COUNT(*) FROM games g WHERE $where", $params);
         $games = $this->db->all(
@@ -540,11 +557,60 @@ final class Api
     {
         $this->reader($request);
         $limit = $request->queryInt('limit', 5, 1, 20);
-        $rows = $this->db->all(self::GAME_SELECT . ' ORDER BY g.created_at DESC, g.code LIMIT ?', [$limit]);
+        $rows = $this->db->all(
+            self::GAME_SELECT . " WHERE {$this->appFilter($request)} AND g.type <> 'Puzzle' ORDER BY g.created_at DESC, g.code LIMIT ?",
+            [$limit],
+        );
         return Response::json(['items' => array_map(
             fn(array $g) => $this->gameJson($g) + ['leader' => self::topScores($this->db, (string)$g['code'], 'points', 1)[0] ?? null],
             $rows,
         )]);
+    }
+
+    /**
+     * The premade puzzles (web only, docs/plan-web-game.md): how many there are per board size, and with ?size=N every
+     * puzzle of that size, easy to hard, with how many players solved it and the signed-in player's best score
+     * (null when not solved, or not signed in). Apps get none.
+     */
+    private function puzzles(Request $request): Response
+    {
+        $this->reader($request);
+        $filter = $this->appFilter($request);
+        $sizes = array_map(
+            fn(array $row) => ['size' => (int)$row['size'], 'puzzles' => (int)$row['puzzles']],
+            $this->db->all("SELECT g.size, COUNT(*) AS puzzles FROM games g WHERE $filter AND g.type = 'Puzzle' GROUP BY g.size ORDER BY g.size"),
+        );
+        $size = $request->queryInt('size', 0, 0, Layout::MAX_SIZE);
+        $items = [];
+        if ($size > 0) {
+            $solvers = array_column($this->db->all(
+                "SELECT s.game_code, COUNT(DISTINCT s.player_id) AS solvers FROM scores s JOIN games g ON g.code = s.game_code
+                 WHERE g.type = 'Puzzle' AND g.size = ? AND s.outcome = 'Solved' GROUP BY s.game_code",
+                [$size],
+            ), 'solvers', 'game_code');
+            $user = $this->signedInUser($request);
+            $mine = $user === null ? [] : array_column($this->db->all(
+                "SELECT s.game_code, MIN(s.score) AS best FROM scores s JOIN games g ON g.code = s.game_code
+                 WHERE s.player_id = ? AND g.type = 'Puzzle' AND g.size = ? AND s.outcome = 'Solved' GROUP BY s.game_code",
+                [$user['player_id'], $size],
+            ), 'best', 'game_code');
+            // "Puzzle 8×8 #9" before "#10": shorter names first.
+            $rows = $this->db->all(
+                "SELECT g.code, g.name, g.atoms, g.norm, g.difficulty FROM games g
+                 WHERE $filter AND g.type = 'Puzzle' AND g.size = ? ORDER BY CHAR_LENGTH(g.name), g.name, g.code",
+                [$size],
+            );
+            $items = array_map(fn(array $g) => [
+                'code' => $g['code'],
+                'name' => $g['name'],
+                'atoms' => (int)$g['atoms'],
+                'norm' => $g['norm'] === null ? null : (int)$g['norm'],
+                'difficulty' => $g['difficulty'] === null ? null : (int)$g['difficulty'],
+                'solvers' => (int)($solvers[$g['code']] ?? 0),
+                'best' => isset($mine[$g['code']]) ? (int)$mine[$g['code']] : null,
+            ], $rows);
+        }
+        return Response::json(['sizes' => $sizes, 'size' => $size > 0 ? $size : null, 'items' => $items]);
     }
 
     // ----- rewards (badges); the rules are in Game/Achievements.php -----
@@ -692,6 +758,20 @@ final class Api
     }
 
     // ----- helpers -----
+
+    /** Game types in the games table. Players upload Random and Created games; Puzzle games are premade. */
+    private const GAME_TYPES = ['Random', 'Created', 'Puzzle'];
+
+    /**
+     * SQL condition on games (alias g) for what this caller can play. The desktop app only knows the 8x8 board and
+     * the Random and Created types, so signed app requests never see other sizes or puzzles. The web sees everything.
+     */
+    private function appFilter(Request $request): string
+    {
+        return $request->header('X-BB-App') !== ''
+            ? 'g.size = ' . Layout::SIZE . " AND g.type IN ('Random', 'Created')"
+            : '1 = 1';
+    }
 
     private const GAME_SELECT = "SELECT g.*, p.name AS creator_name,
             (SELECT COUNT(*) FROM scores s WHERE s.game_code = g.code) AS plays,
@@ -993,7 +1073,11 @@ final class Api
             'displayCode' => displayCode((string)$game['code']),
             'name' => $game['name'],
             'type' => $game['type'],
+            'size' => (int)$game['size'],
             'atoms' => (int)$game['atoms'],
+            // The score to beat and how hard it is (1-4), null until worked out (docs/plan-web-game.md).
+            'norm' => $game['norm'] === null ? null : (int)$game['norm'],
+            'difficulty' => $game['difficulty'] === null ? null : (int)$game['difficulty'],
             'createdBy' => $game['created_by'] === null ? null : ['playerId' => $game['created_by'], 'name' => $game['creator_name']],
             'createdAt' => iso($game['created_at']),
             'updatedAt' => iso($game['updated_at']),

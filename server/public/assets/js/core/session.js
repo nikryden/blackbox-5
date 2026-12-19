@@ -1,7 +1,6 @@
 // Port of src/BlackBox.Core/GameSession.cs: one play-through of a layout. Lower scores are better: every ray fired
 // (a clue) costs 1, every wrong atom at a check costs 5 and the game goes on, and a game that ends unsolved
 // (time out, give up) adds 5 per atom not found. A wrong check only says how many atoms were wrong, never which.
-import { cellIndex, cellFromIndex, cellName, contains } from './board.js';
 import { MIN_ATOMS } from './layout.js';
 import { RayOutcome, trace } from './raytracer.js';
 
@@ -49,7 +48,10 @@ export class GameSession {
     /** The score so far. */
     get score() { return this.rayScore + this.penaltyScore; }
     /** The guesses of every check that had wrong atoms, as cell names (the online service replays them). */
-    wrongCheckNames() { return this.#wrongChecks.map((check) => check.map((i) => cellName(cellFromIndex(i)))); }
+    wrongCheckNames() {
+        const { cellName, cellFromIndex } = this.layout.geometry;
+        return this.#wrongChecks.map((check) => check.map((i) => cellName(cellFromIndex(i))));
+    }
 
     get elapsedMs() {
         if (this.#finalDurationMs !== null) return this.#finalDurationMs;
@@ -62,7 +64,7 @@ export class GameSession {
     }
 
     canFire(port) {
-        return !this.isOver && !this.#markers.has(port);
+        return !this.isOver && this.layout.geometry.isPort(port) && !this.#markers.has(port);
     }
 
     /** Fires a ray. Returns null if the game is over, time ran out, or the port was already used. */
@@ -88,13 +90,14 @@ export class GameSession {
     }
 
     canGuess(c) {
+        const { contains, cellIndex } = this.layout.geometry;
         return !this.isOver && contains(c) && (this.#guesses.has(cellIndex(c)) || this.#guesses.size < this.layout.count);
     }
 
     /** Places or removes a guess. At most as many guesses as there are atoms. */
     toggleGuess(c) {
         if (this.updateClock() || !this.canGuess(c)) return false;
-        const i = cellIndex(c);
+        const i = this.layout.geometry.cellIndex(c);
         if (!this.#guesses.delete(i)) this.#guesses.add(i);
         return true;
     }
@@ -113,6 +116,7 @@ export class GameSession {
     check() {
         if (this.updateClock()) return { wrongCount: 0, penalty: 0, result: this.result };
         if (!this.canCheck) throw new Error('Place one guess per atom, and change them after a wrong check, before checking.');
+        const { cellFromIndex } = this.layout.geometry;
         const wrongCount = [...this.#guesses].filter((i) => !this.layout.contains(cellFromIndex(i))).length;
         if (wrongCount === 0) return { wrongCount: 0, penalty: 0, result: this.#end(GameOutcome.Solved) };
         const penalty = WRONG_ATOM_COST * wrongCount;
@@ -137,11 +141,13 @@ export class GameSession {
 
     /** Guesses as cell names ("B2"), for the online service. */
     guessNames() {
+        const { cellName, cellFromIndex } = this.layout.geometry;
         return [...this.#guesses].map((i) => cellName(cellFromIndex(i)));
     }
 
     #end(outcome) {
         this.#finalDurationMs = Math.round(this.elapsedMs);
+        const { cellIndex, cellFromIndex } = this.layout.geometry;
         const guesses = [...this.#guesses].map(cellFromIndex);
         const correct = guesses.filter((c) => this.layout.contains(c));
         const wrong = guesses.filter((c) => !this.layout.contains(c));
@@ -166,7 +172,7 @@ export function traceAll(layout) {
     const markers = new Map();
     if (layout.count === 0) return markers;
     let detour = 0;
-    for (let port = 1; port <= 32; port++) {
+    for (let port = 1; port <= layout.geometry.portCount; port++) {
         if (markers.has(port)) continue;
         const ray = trace(layout, port);
         if (ray.outcome === RayOutcome.Hit) markers.set(port, { port, kind: MarkerKind.Hit, detourNumber: 0 });

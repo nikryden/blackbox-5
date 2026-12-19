@@ -21,6 +21,8 @@ What each BlackBox client can do. Keep this up to date when a feature changes in
 | New random game after the end: only after a random game | ✓ | ✓ | |
 | Play next game after the end: the next library game (not random ones, oldest first, going round) this player has not played, else not solved; never the same game | ✓ | ✓ | `GameLibrary.NextToPlay` and `Library.nextToPlay`, same tests in C# and JS |
 | Leaving a started game counts as giving up | ✓ | ✓ | Web: also when the tab is closed |
+| Mark cells as empty (right-click, or the "Mark empty" switch): notes only, not scored or sent | — | ✓ | *web only* for now ([plan](plan-web-game.md), phase 1) |
+| Tip toast when a game starts (next tip each time, the timed-game tip first; "Next tip", "Don't show tips"; setting in Look) | — | ✓ | *web only* for now; tips in `js/looks.js` |
 | Play a game code | ✓ | ✓ | Web also opens shared links `/play/<code>` |
 | Home page: hero with the main button (signed in: "Play a random game" from the library, not played or else not solved; guest: "Play now" = new random game), big Game library and Create a game buttons, Leaderboards and Play a code | ✓ | ✓ | `RandomToPlay` in C# and JS |
 | Home page: "Latest games": the 5 newest online games with their leader, click to play, Go to leaderboards; offline: the newest library games | ✓ | ✓ | `GET /api/v1/leaderboard/latest` |
@@ -54,10 +56,10 @@ What each BlackBox client can do. Keep this up to date when a feature changes in
 
 | Feature | App | Web | Notes |
 |---|:-:|:-:|---|
-| Reward badges (27, in five groups) earned only by signed-in players; the server decides (`Game/Achievements.php`) and sends the texts | ✓ | ✓ | Neither client has its own copy of the rules |
+| Reward badges (31, in five groups) earned only by signed-in players; the server decides (`Game/Achievements.php`) and sends the texts | ✓ | ✓ | Neither client has its own copy of the rules |
 | "Reward unlocked": toast and sound (new "Reward" effect, built-in "Sparkle"), once per badge; a banner on the game's result card | ✓ | ✓ | Shown badges are marked seen on the server (`POST /achievements/seen`) |
 | Rewards page: badges by group, unlocked with date, locked greyed with progress; guests see all with "sign in to earn" | ✓ | ✓ | App: `AchievementsView`; web: `/rewards` |
-| Home page: Rewards strip ("n of 27 unlocked", latest three, See all) | ✓ | ✓ | |
+| Home page: Rewards strip ("n of 31 unlocked", latest three, See all) | ✓ | ✓ | |
 | Finishing the how-to-play guide earns "Learner" | ✓ | ✓ | `POST /achievements/guide` |
 | Reward count in the online players ranking | ✓ | ✓ | |
 
@@ -83,8 +85,20 @@ What each BlackBox client can do. Keep this up to date when a feature changes in
 | Background music in random order during games, next track, Listen in settings | ✓ | ✓ | |
 | Dark theme, colours and sizes | ✓ | ✓ | `assets/app.css` uses the XAML brush names |
 | Toast messages | ✓ | ✓ | |
+| Detour markers: Numbers, Shapes, Animals, Food, Space or Letters (same colour and symbol at both ends) | — | ✓ | *web only* for now; Settings → Look; lists in `js/looks.js` |
+| Atom style for your guesses: Classic, Sapphire, Amethyst, Ruby, Pearl, Graphite, Neon, Rainbow | — | ✓ | *web only* for now; Settings → Look. The reveal colours stay |
 | Phone-sized screens | — | ✓ | *web only* |
+| Board sizes 6×6 to 15×15 (sized game codes; the board scales, compact rim on phones) | — | ✓ | *web only* ([plan-web-game.md](plan-web-game.md)); the app sees only 8×8 games |
+| Board size in the UI: Board choice for new random games (home and result card; atoms follow the size; remembered as `randomBoardSize`) and in the editor (atoms that fit are kept); Board column and filter in the library; board-size filter on the leaderboards (online: `/games?size=N`); a "10×10" tag on games that are not 8×8 | — | ✓ | *web only*. The editor starts on 8×8 |
+| Board-size reward badges: Wide board (10×10+), Huge board (12×12+), Giant board (15×15), Board collector (5 sizes) | ◐ | ✓ | Server badges, so the app lists them too, but the app can only earn them through games played on the web |
+| Puzzles: premade fair puzzles with a norm (`/puzzles`, `GET /api/v1/puzzles`), per board size, easy to hard, filters (difficulty, not solved, under three stars), "Play next puzzle", Puzzles tile on the start page; a played puzzle joins the library (origin Puzzle). Guests play them too (stars stay in the browser); the leaderboards and rewards need an account | — | ✓ | *web only* ([plan-web-game.md](plan-web-game.md)); `/sync` and `/games` never give apps puzzles |
+| Stars per solve on games with a norm (★ solved · ★★ at or under the norm · ★★★ at min(norm − 3, 75%)): goal under the game title, stars on the result card, "Next puzzle" after a puzzle; norm and difficulty in the game subtitle | — | ✓ | *web only* (`core/stars.js`); the app ignores `norm` in the game JSON |
 | Front page that presents the game (`/`): rules, reward badges, the new start page, "guest or free account" and sign-up buttons | — | ✓ | *web only*: the app opens on its menu |
+
+## Web-only plan
+
+[plan-web-game.md](plan-web-game.md) adds board sizes, puzzles with norms, discovery rewards and a rush mode to the web
+game only; its last section says what the app needs to get each of them later.
 
 ## Backlog
 

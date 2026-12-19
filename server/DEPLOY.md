@@ -62,6 +62,8 @@ httpd.private/blackbox/             <- contents of server/private   (bootstrap.p
 3. Sign in to **/admin**. The dashboard says the database needs an update: open **Settings → Database** and press
    **Apply migrations**. (Or import `sql/migrations/002_users.sql` with phpMyAdmin.)
 4. Set the e-mail settings (step 5) and check **Settings → Accounts and access**.
+5. Web game puzzles: open **Games → Norms** and press **Import puzzles** (it runs `sql/puzzles.sql`; safe to press
+   again, played puzzles stay as they are), then **Start** under "Compute missing norms" for the other games.
 
 Until the migration is applied, the site keeps working the old way (the account pages say they are not ready).
 

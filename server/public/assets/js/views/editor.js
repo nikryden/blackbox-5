@@ -1,19 +1,18 @@
 // Creates a game or edits a saved one (EditorViewModel / EditorView.xaml), with a live preview of every ray.
 import { SoundEffect } from '../audio/catalog.js';
-import { Layout, MAX_ATOMS } from '../core/layout.js';
+import { Layout, clampRandomAtoms, maxAtoms } from '../core/layout.js';
 import { MarkerKind, traceAll } from '../core/session.js';
 import { GameOrigin, LibraryError } from '../library.js';
 import { createBoard } from '../board-view.js';
-import { atomsText, button, confirm, h, minutesToMs } from '../ui.js';
+import { SIZE_OPTIONS, atomsText, button, confirm, field, h, minutesToMs, select } from '../ui.js';
 
 export function editorPage(app, editing) {
     const { library, sounds, online } = app;
-    let layout = editing ? Layout.parse(editing.code) : Layout.empty;
+    let layout = editing ? Layout.parse(editing.code) : Layout.empty; // new games start on the classic 8×8 board
     let dirty = false;
     let showRays = true;
 
-    const board = createBoard({ onCell: toggleAtom });
-    board.setAllPortsEnabled(false);
+    let board = makeBoard();
 
     const nameInput = h('input.input', { value: editing?.name ?? library.uniqueName('My game'), maxLength: 60, 'aria-label': 'Name' });
     nameInput.addEventListener('input', () => { dirty = true; validate(); });
@@ -34,22 +33,43 @@ export function editorPage(app, editing) {
         h('p.muted.mt4', 'Click cells to place or remove atoms. The rim shows what each ray would reveal, so you can check the puzzle is fair.'),
         h('section.card.mt16',
             h('span.field-label', 'Name'), nameInput,
+            h('div.mt10', field('Board', select(SIZE_OPTIONS, layout.size, resize, { 'aria-label': 'Board size' }), h('span.muted.small',
+                'Only 8×8 games can be played in the desktop app.'))),
             atomText, raySummary,
             h('label.check.mt10', rays, 'Show ray preview on the rim'),
             h('div.grid2.mt12',
                 button('Random atoms', () => {
-                    layout = Layout.random(layout.count >= 3 && layout.count <= 8 ? layout.count : 4);
+                    layout = Layout.random(clampRandomAtoms(layout.count, layout.size), layout.size);
                     dirty = true;
                     refresh();
                 }),
-                button('Clear', () => { layout = Layout.empty; dirty = true; refresh(); }))),
+                button('Clear', () => { layout = Layout.emptyOf(layout.size); dirty = true; refresh(); }))),
         historyWarning, problem, saveAndPlay, saveOnly);
 
     const el = h('div.play-page', board.el, side);
 
+    function makeBoard() {
+        const b = createBoard({ size: layout.size, onCell: toggleAtom });
+        b.setAllPortsEnabled(false);
+        return b;
+    }
+
+    /** A new board size: the atoms that still fit stay (at most as many as the new size allows). */
+    function resize(size) {
+        if (size === layout.size) return;
+        const kept = layout.atoms.filter((c) => c.col < size && c.row < size).slice(0, maxAtoms(size));
+        layout = Layout.from(kept, size);
+        const old = board.el;
+        board = makeBoard();
+        old.replaceWith(board.el);
+        dirty = true;
+        refresh();
+    }
+
     function toggleAtom(c) {
-        if (!layout.contains(c) && layout.count >= MAX_ATOMS) {
-            setProblem(`A game can have at most ${MAX_ATOMS} atoms.`);
+        const most = maxAtoms(layout.size);
+        if (!layout.contains(c) && layout.count >= most) {
+            setProblem(`A ${layout.size}×${layout.size} game can have at most ${most} atoms.`);
             return;
         }
         layout = layout.toggle(c);
@@ -59,7 +79,8 @@ export function editorPage(app, editing) {
     }
 
     function refresh() {
-        for (let i = 0; i < 64; i++) board.setCell(i, layout.contains({ col: i % 8, row: Math.floor(i / 8) }) ? 'atom' : '', true);
+        const { cellFromIndex } = layout.geometry;
+        for (let i = 0; i < layout.size * layout.size; i++) board.setCell(i, layout.contains(cellFromIndex(i)) ? 'atom' : '', true);
         const markers = traceAll(layout);
         board.showMarkers(showRays ? markers : new Map());
         const all = [...markers.values()];

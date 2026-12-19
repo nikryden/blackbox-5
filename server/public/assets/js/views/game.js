@@ -1,19 +1,43 @@
 // Plays one game (GameViewModel / GameView.xaml). When the game ends, the play is recorded in the library
 // (random games are saved then) and, when signed in, sent to the online service.
 import { SoundEffect } from '../audio/catalog.js';
-import { cellIndex } from '../core/board.js';
-import { Layout } from '../core/layout.js';
+import { Layout, clampRandomAtoms } from '../core/layout.js';
 import { RayOutcome } from '../core/raytracer.js';
 import { GameOutcome, GameSession } from '../core/session.js';
+import { starsFor, threeStarScore } from '../core/stars.js';
 import { GameOrigin, best, bestFor, topPlays } from '../library.js';
 import { createBoard } from '../board-view.js';
+import { TIMED_TIP, TIPS, nextTipIndex } from '../looks.js';
 import {
-    ATOM_COUNTS, TIME_OPTIONS, atomsText, button, confirm, copyText, dateTime, duration, field, fill, h, icon, leaderList, leaderRow,
-    minutesToMs, originText, prompt, select, sortSwitch, timeLimitText,
+    SIZE_OPTIONS, TIME_OPTIONS, atomOptions, atomsText, button, confirm, copyText, dateTime, duration, field, fill, h, icon, leaderList,
+    leaderRow, minutesToMs, normText, originText, prompt, select, sizeText, sortSwitch, starsTag, timeLimitText, toast,
 } from '../ui.js';
 
 const LOW_TIME_MS = 30000;
 const TICK_FROM_SECONDS = 10;
+let timedTipShown = false; // the timed-game tip once per visit
+
+/** The tip toast at the start of a game (web only): the next tip each time, or the timed-game tip first. */
+function showTip(app, timed) {
+    const s = app.library.settings;
+    if (s.showTips === false) return;
+    let text;
+    if (timed && !timedTipShown) {
+        timedTipShown = true;
+        text = TIMED_TIP;
+    } else {
+        s.tipIndex = nextTipIndex(s.tipIndex);
+        text = TIPS[s.tipIndex];
+        app.save();
+    }
+    toast(h('span', h('strong', 'Tip: '), text), {
+        ms: 15000,
+        actions: [
+            { label: 'Next tip', onClick: () => showTip(app, false) },
+            { label: "Don't show tips", onClick: () => { s.showTips = false; app.save(); toast('Tips are off. Turn them on again in Settings, under Look.'); } },
+        ],
+    });
+}
 
 /** After a wrong check, like GameViewModel.WrongCheckText: "2 atoms are in the wrong place: +10 points. Move them and check again." */
 export function wrongCheckText(check) {
@@ -25,6 +49,8 @@ export function gamePage(app, layout, game, timeLimitMs) {
     const { library, sounds, online } = app;
     const settings = library.settings;
     const session = new GameSession(layout, timeLimitMs);
+    const { cellIndex, portCount } = layout.geometry;
+    const cellCount = layout.size * layout.size;
     const player = library.currentPlayer;
     let latest = null;
     let lastTickSecond = -1;
@@ -42,14 +68,24 @@ export function gamePage(app, layout, game, timeLimitMs) {
     }
 
     // ----- board -----
-    const board = createBoard({ onFire: fire, onCell: toggleGuess });
+    const board = createBoard({ size: layout.size, onFire: fire, onCell: toggleGuess, onMark: toggleMark });
+    /** Cells the player marked as empty (notes only: not scored, not sent anywhere). Web only. */
+    const marks = new Set();
+    let markMode = false;
 
     // ----- side panel -----
     const title = h('h1.page-title', game?.name ?? 'Random game');
     const subtitle = game
-        ? `${atomsText(layout.count)} · ${originText(game.origin)} · ${timeLimitText(timeLimitMs)}`
-        : `${atomsText(layout.count)} · ${timeLimitText(timeLimitMs)}`;
+        ? [sizeText(layout.size), atomsText(layout.count), originText(game.origin), normText(game), timeLimitText(timeLimitMs)].filter(Boolean).join(' · ')
+        : `${sizeText(layout.size)} · ${atomsText(layout.count)} · ${timeLimitText(timeLimitMs)}`;
     const previousBest = describeBests(game);
+    // Stars (web only): a game with a norm gives one to three stars per solve.
+    const norm = game?.norm ?? null;
+    const starsBefore = norm ? starsFor(bestFor(game, player)?.score, norm) : 0;
+    const starGoal = norm
+        ? h('p.muted.small.m2.star-goal', starsTag(starsBefore), ' ',
+            `Solve with ${norm} points or less for ★★, ${threeStarScore(norm)} or less for ★★★.`)
+        : null;
 
     const scoreValue = h('div.stat-value', '0');
     const guessValue = h('div.stat-value', `0 / ${layout.count}`);
@@ -59,10 +95,21 @@ export function gamePage(app, layout, game, timeLimitMs) {
         h('div', h('span.field-label', 'Guesses'), guessValue),
         h('div', h('span.field-label', timeLimitMs ? 'Time left' : 'Time'), clockValue));
 
+    const markToggle = h('button.toggle.mark-toggle', {
+        type: 'button', 'aria-pressed': 'false',
+        title: 'When on, clicking a cell marks it as empty instead of placing an atom. Right-click a cell does the same.',
+    }, '✕ Mark empty');
+    markToggle.addEventListener('click', () => {
+        markMode = !markMode;
+        markToggle.setAttribute('aria-pressed', String(markMode));
+        markToggle.classList.toggle('on', markMode);
+        refresh();
+    });
     const checkButton = button('Check answer', checkAnswer, 'accent big block');
     const checkMessage = h('p.warning-text.strong', { hidden: true, role: 'status' });
     const playing = h('div.mt16',
         h('p.muted', 'Click a number on the rim to fire a ray (1 point). Click cells to mark where you think the atoms are. When every atom is marked, check your answer: each atom in the wrong place costs 5 points and you play on.'),
+        h('div.row.mb8', markToggle, h('span.muted.small', 'Cross out cells you know are empty (or right-click them). Free.')),
         checkMessage,
         checkButton,
         button('Give up', async () => {
@@ -96,6 +143,7 @@ export function gamePage(app, layout, game, timeLimitMs) {
         h('p.muted.m2', subtitle),
         h('p.muted.m2', icon('person'), ' ', h('span.strong.text', player)),
         previousBest ? h('p.muted.m2', previousBest) : null,
+        starGoal,
         stats, playing, resultCard, rewardBanner, topCard);
 
     const el = h('div.play-page', board.el, side);
@@ -112,22 +160,42 @@ export function gamePage(app, layout, game, timeLimitMs) {
     }
 
     function toggleGuess(c) {
+        if (markMode) {
+            toggleMark(c);
+            return;
+        }
+        const i = cellIndex(c);
+        const hadMark = marks.has(i);
+        if (hadMark) marks.delete(i);
         if (session.toggleGuess(c)) {
             sounds.play(session.guesses.has(cellIndex(c)) ? SoundEffect.PlaceAtom : SoundEffect.RemoveAtom);
             refresh();
         } else {
+            if (hadMark) marks.add(i);
             tick();
         }
+    }
+
+    function toggleMark(c) {
+        const i = cellIndex(c);
+        if (session.isOver || session.guesses.has(i)) {
+            tick();
+            return;
+        }
+        if (marks.has(i)) marks.delete(i);
+        else marks.add(i);
+        refresh();
     }
 
     function refresh() {
         board.showMarkers(session.markers);
         const full = session.guesses.size >= layout.count;
-        for (let i = 0; i < 64; i++) {
+        for (let i = 0; i < cellCount; i++) {
             const guessed = session.guesses.has(i);
-            board.setCell(i, guessed ? 'guess' : '', !session.isOver && (guessed || !full));
+            board.setCell(i, guessed ? 'guess' : '', !session.isOver, !guessed && full && !markMode);
+            board.setMark(i, marks.has(i));
         }
-        for (let port = 1; port <= 32; port++) board.setPortEnabled(port, session.canFire(port));
+        for (let port = 1; port <= portCount; port++) board.setPortEnabled(port, session.canFire(port));
         scoreValue.textContent = String(session.score);
         guessValue.textContent = `${session.guesses.size} / ${layout.count}`;
         checkButton.disabled = !session.canCheck;
@@ -181,7 +249,9 @@ export function gamePage(app, layout, game, timeLimitMs) {
         else if (result.outcome === GameOutcome.TimedOut) sounds.play(SoundEffect.TimeUp);
 
         // Reveal the board.
-        for (let i = 0; i < 64; i++) {
+        marks.clear();
+        for (let i = 0; i < cellCount; i++) {
+            board.setMark(i, false);
             const state = result.correct.has(i) ? 'correct' : result.wrong.has(i) ? 'wrong' : result.missed.has(i) ? 'missed' : '';
             board.setCell(i, state, false);
         }
@@ -220,7 +290,19 @@ export function gamePage(app, layout, game, timeLimitMs) {
         playing.hidden = true;
         checkMessage.hidden = true;
         const savedAs = h('p', `Saved in your library as "${game.name}"`);
-        let newAtoms = Math.min(8, Math.max(3, layout.count));
+        let newSize = layout.size;
+        let newAtoms = clampRandomAtoms(layout.count, newSize);
+        const newAtomField = h('div');
+        const renderNewAtoms = () => fill(newAtomField, field('Atoms',
+            select(atomOptions(newSize), newAtoms, (v) => (newAtoms = v), { 'aria-label': 'Atoms for new game' })));
+        renderNewAtoms();
+        const stars = norm && result.isSolved ? starsFor(result.score, norm) : 0;
+        const starsText = {
+            1: `Solved. ${norm} points or less (the norm) gives ★★.`,
+            2: `At or under the norm (${norm}). ${threeStarScore(norm)} points or less gives ★★★.`,
+            3: `Three stars: ${threeStarScore(norm)} points or less, well under the norm (${norm})!`,
+        }[stars];
+        const keptStars = starsBefore > stars ? ` You still have ${starsBefore} stars from before.` : '';
         let newMinutes = TIME_OPTIONS.find((o) => minutesToMs(o.value) === timeLimitMs)?.value ?? settings.timeLimitMinutes;
         fill(resultCard,
             h(`div.result-title.${result.isSolved ? 'success-text' : 'warning-text'}`, resultTitle),
@@ -228,6 +310,7 @@ export function gamePage(app, layout, game, timeLimitMs) {
             h('div.grid2',
                 h('div', h('span.field-label', 'Final score'), h('div.big-value', `${result.score} points`)),
                 h('div', h('span.field-label', 'Time'), h('div.big-value', duration(result.durationMs)))),
+            stars ? h('div.result-stars.mt10', starsTag(stars, '.big'), h('span', starsText + keptStars)) : null,
             bestText ? h('p.success-text.strong.mt10', bestText) : null,
             h('div.divider',
                 savedAs,
@@ -247,13 +330,19 @@ export function gamePage(app, layout, game, timeLimitMs) {
             game.origin !== GameOrigin.Random ? null : h('div.card.compact.mt12.inner',
                 h('div.strong.mb8', 'New random game'),
                 h('div.grid2',
-                    field('Atoms', select(ATOM_COUNTS.map((n) => ({ label: String(n), value: n })), newAtoms, (v) => (newAtoms = v), { 'aria-label': 'Atoms for new game' })),
-                    field('Time mode', select(TIME_OPTIONS, newMinutes, (v) => (newMinutes = v), { 'aria-label': 'Time mode for new game' }))),
+                    field('Board', select(SIZE_OPTIONS, newSize, (v) => {
+                        newSize = v;
+                        newAtoms = clampRandomAtoms(newAtoms, newSize);
+                        renderNewAtoms();
+                    }, { 'aria-label': 'Board size for new game' })),
+                    newAtomField),
+                field('Time mode', select(TIME_OPTIONS, newMinutes, (v) => (newMinutes = v), { 'aria-label': 'Time mode for new game' })),
                 button('Play new random game', () => {
+                    settings.randomBoardSize = newSize;
                     settings.randomAtomCount = newAtoms;
                     settings.timeLimitMinutes = newMinutes;
                     app.save();
-                    app.playRandom(newAtoms, minutesToMs(newMinutes));
+                    app.playRandom(newAtoms, minutesToMs(newMinutes), newSize);
                 }, 'block')),
             h('a.btn.block.mt8', {
                 href: app.url(`/library/${game.id}`), 'data-link': '',
@@ -266,6 +355,7 @@ export function gamePage(app, layout, game, timeLimitMs) {
 
     /** "Play next game": the next library game this player has not played (or not solved). Like GameViewModel.FindNextGame. */
     function nextBlock() {
+        if (game.origin === GameOrigin.Puzzle) return nextPuzzleBlock();
         const next = library.nextToPlay(game, player);
         if (next) {
             return h('div.mt12',
@@ -280,6 +370,29 @@ export function gamePage(app, layout, game, timeLimitMs) {
         return h('div.mt12',
             h('p.strong.m0', text),
             h('a.btn.link.back-link', { href: app.url('/editor'), 'data-link': '' }, 'Create a game ›'));
+    }
+
+    /** After a puzzle: the next one of this board size not solved yet (or under three stars). */
+    function nextPuzzleBlock() {
+        const nextButton = button('Next puzzle ›', async () => {
+            nextButton.disabled = true;
+            try {
+                const next = await app.puzzles.next(layout.size, game.code);
+                if (next) app.play(Layout.parse(next.code), app.puzzles.gameOf(next), timeLimitMs);
+                else app.navigate(`/puzzles?size=${layout.size}`);
+            } catch {
+                toast('The puzzles could not be loaded. Check the connection and try again.');
+            } finally {
+                nextButton.disabled = false;
+            }
+        }, 'accent big block');
+        // Guests play puzzles too; the score only counts online with an account.
+        const guestNote = app.isGuest ? h('p.muted.small', 'Your stars stay in this browser. ',
+            h('a', { href: app.url(`/login?next=${encodeURIComponent(`/puzzles?size=${layout.size}`)}`) }, 'Sign in'),
+            app.boot.registrationOpen ? [' or ', h('a', { href: app.url('/register') }, 'create a free account')] : null,
+            ' to be on the leaderboards and earn rewards.') : null;
+        return h('div.mt12', guestNote, nextButton,
+            h('a.btn.link.back-link', { href: app.url(`/puzzles?size=${layout.size}`), 'data-link': '' }, `All ${sizeText(layout.size)} puzzles ›`));
     }
 
     // ----- Top 10 of this game -----
@@ -319,6 +432,7 @@ export function gamePage(app, layout, game, timeLimitMs) {
 
     refresh();
     buildLeaderboard();
+    showTip(app, timeLimitMs !== null && timeLimitMs !== undefined);
 
     return {
         el,

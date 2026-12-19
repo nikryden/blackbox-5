@@ -4,9 +4,9 @@ declare(strict_types=1);
 namespace BlackBox\Server\Game;
 
 /**
- * Traces rays with the standard Black Box rules, exactly like BlackBox.Core.RayTracer.
- * Ports are numbered 1-32: left 1-8 (top to bottom), bottom 9-16 (left to right),
- * right 17-24 (bottom to top), top 25-32 (right to left).
+ * Traces rays with the standard Black Box rules, exactly like BlackBox.Core.RayTracer and the web game's raytracer.js.
+ * Ports on an n x n board are numbered 1 to 4n counter-clockwise: left 1..n (top to bottom), bottom n+1..2n (left to
+ * right), right 2n+1..3n (bottom to top), top 3n+1..4n (right to left). On 8x8: 1-8, 9-16, 17-24, 25-32.
  */
 final class RayTracer
 {
@@ -20,17 +20,17 @@ final class RayTracer
     /** @return array{outcome: string, exit: int|null} */
     public static function trace(Layout $layout, int $port): array
     {
-        if ($port < 1 || $port > 32) {
-            throw new \InvalidArgumentException('Port must be 1-32.');
+        $size = $layout->size();
+        if ($port < 1 || $port > 4 * $size) {
+            throw new \InvalidArgumentException('Port must be 1-' . 4 * $size . '.');
         }
-        [$col, $row] = self::outside($port);
-        $direction = self::inward($port);
+        [$col, $row] = self::outside($port, $size);
+        $direction = self::inward($port, $size);
         $outsideAtStart = true;
-        $size = Layout::SIZE;
 
         for ($step = 0; $step < $size * $size * 4 + 8; $step++) {
             [$aCol, $aRow] = [$col + self::STEP[$direction][0], $row + self::STEP[$direction][1]];
-            if (Layout::onBoard($aCol, $aRow)) {
+            if (Layout::onBoard($aCol, $aRow, $size)) {
                 if ($layout->contains($aCol, $aRow)) {
                     return ['outcome' => self::HIT, 'exit' => null];
                 }
@@ -53,8 +53,8 @@ final class RayTracer
 
             [$col, $row] = [$aCol, $aRow];
             $outsideAtStart = false;
-            if (!Layout::onBoard($col, $row)) {
-                $exit = self::fromOutside($col, $row);
+            if (!Layout::onBoard($col, $row, $size)) {
+                $exit = self::fromOutside($col, $row, $size);
                 return $exit === $port
                     ? ['outcome' => self::REFLECTION, 'exit' => $port]
                     : ['outcome' => self::DETOUR, 'exit' => $exit];
@@ -63,37 +63,37 @@ final class RayTracer
         throw new \LogicException('Ray did not terminate.');
     }
 
-    private static function side(int $port): int
+    private static function side(int $port, int $size): int
     {
-        return intdiv($port - 1, Layout::SIZE); // 0 left, 1 bottom, 2 right, 3 top
+        return intdiv($port - 1, $size); // 0 left, 1 bottom, 2 right, 3 top
     }
 
-    private static function inward(int $port): int
+    private static function inward(int $port, int $size): int
     {
-        return [1, 0, 3, 2][self::side($port)];
+        return [1, 0, 3, 2][self::side($port, $size)];
     }
 
     /** @return array{int, int} the position just outside the box */
-    private static function outside(int $port): array
+    private static function outside(int $port, int $size): array
     {
-        $offset = ($port - 1) % Layout::SIZE;
-        $last = Layout::SIZE - 1;
-        return match (self::side($port)) {
+        $offset = ($port - 1) % $size;
+        $last = $size - 1;
+        return match (self::side($port, $size)) {
             0 => [-1, $offset],
-            1 => [$offset, Layout::SIZE],
-            2 => [Layout::SIZE, $last - $offset],
+            1 => [$offset, $size],
+            2 => [$size, $last - $offset],
             default => [$last - $offset, -1],
         };
     }
 
-    private static function fromOutside(int $col, int $row): int
+    private static function fromOutside(int $col, int $row, int $size): int
     {
-        $last = Layout::SIZE - 1;
+        $last = $size - 1;
         return match (true) {
             $col === -1 => 1 + $row,
-            $row === Layout::SIZE => 9 + $col,
-            $col === Layout::SIZE => 17 + ($last - $row),
-            default => 25 + ($last - $col),
+            $row === $size => $size + 1 + $col,
+            $col === $size => 2 * $size + 1 + ($last - $row),
+            default => 3 * $size + 1 + ($last - $col),
         };
     }
 }

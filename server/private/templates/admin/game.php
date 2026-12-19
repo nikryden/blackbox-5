@@ -1,11 +1,11 @@
 <?php
 /** @var string $base @var string $csrf @var array $game @var string $order @var list<array> $top @var list<array> $scores */
-use function BlackBox\Server\{e, actionButton, displayCode, duration, shortDate};
+use function BlackBox\Server\{asset, e, actionButton, displayCode, duration, normTitle, shortDate};
 ?>
 <p><a href="<?= e($base) ?>/admin/games">‹ Games</a></p>
 <h1><?= e($game['name']) ?></h1>
 <p class="muted">
-    <code><?= e(displayCode((string)$game['code'])) ?></code> · <?= (int)$game['atoms'] ?> atoms · <?= e($game['type']) ?>
+    <code><?= e(displayCode((string)$game['code'])) ?></code> · <?= (int)$game['size'] ?>×<?= (int)$game['size'] ?> · <?= (int)$game['atoms'] ?> atoms · <?= e($game['type']) ?>
     · by <?= e($game['creator_name'] ?? '–') ?> (<?= e($game['app_name'] ?? '–') ?>) · added <?= e(shortDate($game['created_at'])) ?>
 </p>
 
@@ -20,6 +20,34 @@ use function BlackBox\Server\{e, actionButton, displayCode, duration, shortDate}
 </div>
 
 <section class="card">
+    <h2>Norm</h2>
+    <p><?= e(normTitle($game)) ?><?= $game['norm_at'] === null ? '' : ' · set ' . e(shortDate($game['norm_at'])) ?></p>
+    <div class="norm-facts">
+        <span>
+            <button type="button" data-norm-one data-code="<?= e($game['code']) ?>"
+                    data-worker="<?= e(asset($base, 'js/norm-worker.js')) ?>" data-store-url="<?= e($base) ?>/admin/games/norms" data-csrf="<?= e($csrf) ?>"
+                    data-kept="<?= e(\BlackBox\Server\Admin\AdminNorms::keptNorm($game['norm_source']) ?? '') ?>"
+                    <?php if ($game['norm_source'] === 'computed'): ?>data-confirm="Compute this game's norm again? The computed norm may change."<?php endif; ?>
+            ><?= $game['norm_version'] === null ? 'Compute norm' : 'Compute again' ?></button>
+            <span class="small muted" data-norm-status><?= match ($game['norm_source']) {
+                'booklet' => 'The booklet norm stays; this fills in fair, M and the difficulty.',
+                'manual' => 'The norm set by hand stays; this fills in fair, M and the difficulty.',
+                default => 'Runs the solver in this browser.',
+            } ?></span>
+        </span>
+        <?php if ($game['norm_source'] !== 'booklet'): ?>
+            <form method="post" class="inline" action="<?= e($base) ?>/admin/games/<?= e($game['code']) ?>/norm">
+                <input type="hidden" name="_csrf" value="<?= e($csrf) ?>">
+                <input name="norm" type="number" min="1" max="999" value="<?= $game['norm_source'] === 'manual' ? (int)$game['norm'] : '' ?>"
+                       placeholder="Norm" aria-label="Norm" class="norm-input">
+                <button type="submit">Set by hand</button>
+                <?php if ($game['norm_source'] === 'manual'): ?><span class="small muted">Empty: remove the hand-set norm.</span><?php endif; ?>
+            </form>
+        <?php endif; ?>
+    </div>
+</section>
+
+<section class="card">
     <header class="split">
         <h2>Top 10</h2>
         <nav class="segment">
@@ -28,7 +56,7 @@ use function BlackBox\Server\{e, actionButton, displayCode, duration, shortDate}
         </nav>
     </header>
     <?php if ($top === []): ?><p class="muted">Not solved yet.</p><?php endif; ?>
-    <?php $rows = $top; require dirname(__DIR__) . '/site/_top.php'; ?>
+    <?php $rows = $top; require __DIR__ . '/_top.php'; ?>
 </section>
 
 <section class="card">

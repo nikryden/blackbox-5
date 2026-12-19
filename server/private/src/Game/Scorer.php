@@ -7,7 +7,7 @@ namespace BlackBox\Server\Game;
  * Replays a finished game to calculate its score on the server, using the same rules as
  * BlackBox.Core.GameSession: every ray fired 1 point, every wrong atom at a check 5 (the game goes on),
  * and 5 per atom not found when the game ends unsolved. A port can only be fired while it has no marker
- * (a detour marks both its ends).
+ * (a detour marks both its ends). Any board size: 8x8 is the app's, the web game also has 6x6 to 15x15.
  */
 final class Scorer
 {
@@ -30,11 +30,13 @@ final class Scorer
             throw new ScoreRejected('outcome', 'Unknown outcome.');
         }
 
+        $size = $layout->size();
+        $ports = 4 * $size;
         $marked = [];
         $rayScore = 0;
         foreach ($rays as $port) {
-            if ($port < 1 || $port > 32) {
-                throw new ScoreRejected('rays', 'Ports are numbered 1-32.');
+            if ($port < 1 || $port > $ports) {
+                throw new ScoreRejected('rays', "Ports are numbered 1-$ports.");
             }
             if (isset($marked[$port])) {
                 throw new ScoreRejected('rays', "Port $port was fired after it was already used.");
@@ -49,7 +51,7 @@ final class Scorer
 
         $wrongAtoms = 0;
         foreach ($checks as $i => $check) {
-            $checked = self::cells($check, 'checks');
+            $checked = self::cells($check, 'checks', $size);
             if (count($checked) !== $layout->count()) {
                 throw new ScoreRejected('checks', 'A check has one guess per atom.');
             }
@@ -60,7 +62,7 @@ final class Scorer
             $wrongAtoms += $wrong;
         }
 
-        $cells = self::cells($guesses, 'guesses');
+        $cells = self::cells($guesses, 'guesses', $size);
         if (count($cells) > $layout->count()) {
             throw new ScoreRejected('guesses', 'More guesses than atoms.');
         }
@@ -96,13 +98,14 @@ final class Scorer
      * @param list<mixed> $names cell names such as "B2"
      * @return array<string, array{int, int}> cell name => (col, row)
      */
-    private static function cells(array $names, string $field): array
+    private static function cells(array $names, string $field, int $size): array
     {
         $cells = [];
         foreach ($names as $name) {
-            $cell = is_string($name) ? Layout::parseCell($name) : null;
+            $cell = is_string($name) ? Layout::parseCell($name, $size) : null;
             if ($cell === null) {
-                throw new ScoreRejected($field, "'" . (is_scalar($name) ? $name : '?') . "' is not a cell (A1-H8).");
+                $last = Layout::cellName($size - 1, $size - 1);
+                throw new ScoreRejected($field, "'" . (is_scalar($name) ? $name : '?') . "' is not a cell (A1-$last).");
             }
             $key = Layout::cellName(...$cell);
             if (isset($cells[$key])) {

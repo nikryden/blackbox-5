@@ -10,6 +10,7 @@ namespace BlackBox\Server\Tests;
 use BlackBox\Server\Config;
 use BlackBox\Server\Db;
 use BlackBox\Server\Game\Achievements;
+use BlackBox\Server\Game\BigNat;
 use BlackBox\Server\Game\Layout;
 use BlackBox\Server\Game\RayTracer;
 use BlackBox\Server\Game\Scorer;
@@ -111,6 +112,117 @@ test('ray tracing matches the C# app (300 layouts x 32 ports)', function () use 
             same($ray['exit'], $result['exit'], "{$f['code']} port {$ray['port']} exit");
         }
     }
+});
+
+test('BigNat arithmetic', function () {
+    $big = BigNat::of(1);
+    for ($i = 0; $i < 30; $i++) {
+        $big = $big->mulSmall(1000);
+    }
+    same('1' . str_repeat('000', 30), (string)$big);
+    same(299, $big->bitLength(), '10^90 needs 299 bits');
+    same(0, BigNat::of(0)->bitLength());
+    same(1, BigNat::of(1)->bitLength());
+    [$q, $r] = $big->addSmall(7)->divSmall(1000);
+    same(7, $r);
+    same('1' . str_repeat('000', 29), (string)$q);
+    same(1, $big->compare($q));
+    same(-1, $q->compare($big));
+    check($big->sub($big)->isZero());
+    same(str_repeat('9', 21), (string)BigNat::of(1_000_000_000)->mulSmall(1_000_000)->mulSmall(1_000_000)->sub(BigNat::of(1)));
+    same('16777216', (string)BigNat::of(16777215)->add(BigNat::of(1)), 'carry into a new limb');
+    same('68', (string)Layout::choose(68, 1));
+    same('4595146920', (string)Layout::choose(225, 5));
+    same('17310309456440', (string)Layout::choose(100, 10));
+    same('0', (string)Layout::choose(5, 6));
+});
+
+$sizeFixtures = json_decode((string)file_get_contents(__DIR__ . '/fixtures-sizes.json'), true, 512, JSON_THROW_ON_ERROR);
+
+test('sized game codes match the web game (fixtures-sizes.json)', function () use ($sizeFixtures) {
+    check(count($sizeFixtures['layouts']) >= 40, 'fixtures loaded');
+    foreach ($sizeFixtures['layouts'] as $f) {
+        $layout = Layout::tryParse($f['code']) ?? throw new \RuntimeException("Could not parse {$f['code']}");
+        same($f['size'], $layout->size(), "{$f['code']} size");
+        same($f['size'], Layout::sizeOfCode($f['code']), "{$f['code']} sizeOfCode");
+        same($f['atoms'], array_map(fn($c) => Layout::cellName(...$c), $layout->atoms()), $f['code']);
+        same($f['code'], $layout->code(), 'round trip');
+        $cells = array_map(fn($name) => Layout::parseCell($name, $f['size']), $f['atoms']);
+        same($f['code'], Layout::fromCells($cells, $f['size'])->code(), "{$f['code']} from its cells");
+    }
+});
+
+test('sized rays match the web game (fixtures-sizes.json)', function () use ($sizeFixtures) {
+    foreach ($sizeFixtures['layouts'] as $f) {
+        $layout = Layout::tryParse($f['code']);
+        $rays = [];
+        for ($port = 1; $port <= 4 * $f['size']; $port++) {
+            $ray = RayTracer::trace($layout, $port);
+            $rays[] = match ($ray['outcome']) {
+                RayTracer::HIT => 'H',
+                RayTracer::REFLECTION => 'R',
+                default => 'D' . $ray['exit'],
+            };
+        }
+        same($f['rays'], implode(' ', $rays), $f['code']);
+    }
+});
+
+test('sized codes: display form, lenient reading, invalid codes rejected', function () use ($sizeFixtures) {
+    $code = $sizeFixtures['layouts'][0]['code'];
+    $display = \BlackBox\Server\displayCode($code);
+    same(substr($code, 0, 2) . '-' . substr($code, 2, 4) . '-', substr($display, 0, 8), 'grouped like layout.js');
+    same($code, Layout::tryParse(strtolower($display))?->code());
+    $alphabet = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+    foreach ($sizeFixtures['layouts'] as $f) {
+        // Any single changed character is caught.
+        for ($i = 0; $i < strlen($f['code']); $i++) {
+            $bad = $f['code'];
+            $bad[$i] = $alphabet[(strpos($alphabet, $bad[$i]) + 1 + $i % 30) % 32];
+            same(null, Layout::tryParse($bad), "$bad (character $i of {$f['code']} changed)");
+        }
+        same(null, Layout::tryParse($f['code'] . '0'), 'too long');
+        same(null, Layout::tryParse(substr($f['code'], 0, -1)), 'too short');
+    }
+    same(null, Layout::tryParse('81' . str_repeat('0', 12)), '8x8 never has a sized code');
+    same(null, Layout::tryParse('6' . 'Z' . str_repeat('0', 12)), 'too many atoms for 6x6');
+    same(null, Layout::tryParse('G1' . str_repeat('0', 12)), 'size 16');
+    same(15, Layout::sizeOfCode('FK0000000000000000'));
+    same(8, Layout::sizeOfCode('0000000000000'));
+    same(null, Layout::sizeOfCode('5K000000000000'));
+    same(20, Layout::maxAtoms(15));
+    same(12, Layout::maxAtoms(8));
+    same(7, Layout::maxAtoms(6));
+    // The longest code: 15x15 with 20 atoms.
+    $cells = [];
+    for ($i = 0; $i < 20; $i++) {
+        $cells[] = [$i % 15, 14 - intdiv($i, 15)];
+    }
+    $long = Layout::fromCells($cells, 15);
+    same(Layout::MAX_CODE_LENGTH, strlen($long->code()));
+    same($long->code(), Layout::tryParse($long->code())?->code());
+});
+
+test('scoring on other board sizes', function () {
+    $layout = Layout::fromCells([[0, 0], [9, 9]], 10); // A1, J10
+    same('A1 J10', implode(' ', array_map(fn($c) => Layout::cellName(...$c), $layout->atoms())));
+    same(RayTracer::HIT, RayTracer::trace($layout, 40)['outcome'], 'port 40 (top, leftmost) hits A1');
+    same(2 + 5, Scorer::evaluate($layout, [1, 40], ['A1', 'J10'], 'Solved', [['A1', 'B2']])['score']);
+    same(5, Scorer::evaluate($layout, [], ['J10'], 'GaveUp')['score']);
+    foreach ([
+        'port 41' => fn() => Scorer::evaluate($layout, [41], [], 'GaveUp'),
+        'cell K1' => fn() => Scorer::evaluate($layout, [], ['K1'], 'GaveUp'),
+        'cell A11' => fn() => Scorer::evaluate($layout, [], ['A11'], 'GaveUp'),
+    ] as $name => $call) {
+        try {
+            $call();
+            throw new \RuntimeException("Accepted: $name");
+        } catch (ScoreRejected) {
+        }
+    }
+    same([14, 14], Layout::parseCell('O15', 15));
+    same(null, Layout::parseCell('O15', 14));
+    same(null, Layout::parseCell('A01', 15));
 });
 
 test('scores match the C# app (300 plays)', function () use ($fixtures) {

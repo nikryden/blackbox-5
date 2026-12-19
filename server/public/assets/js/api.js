@@ -43,9 +43,11 @@ export class Api {
     me() { return this.request('GET', '/auth/me'); }
     info() { return this.request('GET', ''); }
 
-    findGames({ q = '', sort = 'popular', page = 1, pageSize = 20 } = {}) {
+    /** size: only games on that board (web only; null = every size). */
+    findGames({ q = '', sort = 'popular', page = 1, pageSize = 20, size = null } = {}) {
         const query = new URLSearchParams({ sort, page: String(page), pageSize: String(pageSize) });
         if (q.trim()) query.set('q', q.trim());
+        if (size) query.set('size', String(size));
         return this.request('GET', `/games?${query}`);
     }
 
@@ -56,6 +58,9 @@ export class Api {
     standings(limit = 50) { return this.request('GET', `/leaderboard/players?limit=${limit}`); }
     /** The newest games, each with `leader` (best score by points, or null). */
     latestLeaders(limit = 5) { return this.request('GET', `/leaderboard/latest?limit=${limit}`); }
+
+    /** Premade puzzles (web only): { sizes: [{ size, puzzles }], items } with every puzzle of `size` when given. */
+    puzzles(size = null) { return this.request('GET', `/puzzles${size ? `?size=${size}` : ''}`); }
 
     // ----- rewards (badges) -----
     /** The signed-in user's badges, with `unseen` (not shown yet). */

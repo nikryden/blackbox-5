@@ -242,7 +242,8 @@ export class OnlineService extends EventTarget {
     }
 
     #queueGame(game, force = false) {
-        if ((game.onServer && !force) || this.outbox.some((item) => item.kind === 'game' && item.code === game.code)) return;
+        // Puzzles are on the server already (a play of one never uploads the game).
+        if (game.origin === GameOrigin.Puzzle || (game.onServer && !force) || this.outbox.some((item) => item.kind === 'game' && item.code === game.code)) return;
         this.#push({ kind: 'game', code: game.code, name: game.name, type: game.origin === GameOrigin.Random ? 'Random' : 'Created' });
     }
 

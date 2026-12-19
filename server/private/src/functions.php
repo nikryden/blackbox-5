@@ -58,6 +58,31 @@ function duration(int $ms): string
         : sprintf('%d:%02d', intdiv($s, 60), $s % 60);
 }
 
+/**
+ * A game's norm in words for the admin: where it came from, M, the difficulty and whether the layout is fair.
+ * @param array<string, mixed> $game a games row
+ */
+function normTitle(array $game): string
+{
+    $fair = match ($game['fair'] === null ? null : (int)$game['fair']) {
+        1 => 'fair', 0 => 'not fair (more than one layout fits all rays)', default => 'fairness not known',
+    };
+    if ($game['norm_version'] === null && $game['norm_source'] !== 'manual') {
+        $fair = 'not checked by the solver yet';
+    }
+    $parts = [$game['norm'] === null ? 'No norm' : "Norm {$game['norm']} (" . ($game['norm_source'] ?? '?') . ')', $fair];
+    if ($game['norm_rays'] !== null) {
+        $parts[] = "M {$game['norm_rays']}";
+    }
+    if ($game['difficulty'] !== null) {
+        $parts[] = "difficulty {$game['difficulty']} of 4";
+    }
+    if ($game['norm_version'] !== null) {
+        $parts[] = "solver {$game['norm_version']}";
+    }
+    return implode(' · ', $parts);
+}
+
 /** A DATETIME value as a short local-looking date for pages (shown in UTC). */
 function shortDate(?string $dbTime): string
 {
@@ -88,8 +113,11 @@ function plural(int $count, string $word): string
     return $count === 1 ? "1 $word" : "$count {$word}s";
 }
 
-/** "XXXXXXXXXXXXX" -> "XXXX-XXXX-XXXXX". */
+/** "XXXXXXXXXXXXX" -> "XXXX-XXXX-XXXXX"; a sized code (14+) -> "A8-K3M9-7TQ2-ZX4P-Q", like layout.js formatCode. */
 function displayCode(string $code): string
 {
-    return strlen($code) === 13 ? substr($code, 0, 4) . '-' . substr($code, 4, 4) . '-' . substr($code, 8) : $code;
+    if (strlen($code) === 13) {
+        return substr($code, 0, 4) . '-' . substr($code, 4, 4) . '-' . substr($code, 8);
+    }
+    return strlen($code) > 13 ? substr($code, 0, 2) . '-' . implode('-', str_split(substr($code, 2), 4)) : $code;
 }

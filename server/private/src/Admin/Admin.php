@@ -441,7 +441,7 @@ final class Admin
             $like = '%' . addcslashes($search, '%_\\') . '%';
             array_push($params, $like, '%' . addcslashes(strtoupper(str_replace('-', '', $search)), '%_\\') . '%', $like);
         }
-        if (in_array($type, ['Random', 'Created'], true)) {
+        if (in_array($type, ['Random', 'Created', 'Puzzle'], true)) {
             $where[] = 'g.type = ?';
             $params[] = $type;
         }
@@ -653,7 +653,7 @@ final class Admin
 
 
     /** @return array<string, mixed> */
-    private function findGame(string $code): array
+    public function findGame(string $code): array
     {
         $layout = Layout::tryParse($code);
         $game = $layout === null ? null : $this->db->one(
